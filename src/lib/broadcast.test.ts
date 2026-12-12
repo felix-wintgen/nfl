@@ -231,6 +231,7 @@ describe('tags', () => {
 		} as never;
 		expect(boardTags(b)).toEqual([
 			'gunslinger',
+			'adjusted_air_yards', // the term its line and tag use
 			'go_to',
 			'lead',
 			'goal_line',

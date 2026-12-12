@@ -18,6 +18,7 @@ export type Rng = () => number;
 export const LABELS: Record<string, string> = {
 	gunslinger: 'Gunslinger',
 	quick_game: 'Quick game',
+	adjusted_air_yards: 'Adjusted air yards',
 	dual_threat: 'Dual threat',
 	under_siege: 'Under siege',
 	turnover_watch: 'Turnover watch',
@@ -46,10 +47,11 @@ export const LABELS: Record<string, string> = {
 
 /** What each tag means, in plain words; the bars match pipeline/matchup.py. Order = legend order. */
 export const ABOUT: Record<string, string> = {
-	gunslinger:
-		'Throws deep: 8.8+ adjusted air yards per pass on average. Adjusted for the game: a team chasing it throws deeper, one protecting a lead shorter; we take that out.',
-	quick_game:
-		'Gets the ball out short: 6.3 adjusted air yards per pass or less. Adjusted for the game: a team chasing it throws deeper, one protecting a lead shorter; we take that out.',
+	gunslinger: 'Throws deep: 8.8+ adjusted air yards per pass on average.',
+	quick_game: 'Gets the ball out short: 6.3 adjusted air yards per pass or less.',
+	// Not a tag: the term the two above and their lines use, explained once.
+	adjusted_air_yards:
+		'How far downfield he throws, with the game taken out: a team chasing it throws deeper, one protecting a lead shorter.',
 	dual_threat: 'Runs a lot: 12%+ of his plays are runs or scrambles, or 30+ rushing yards a game.',
 	under_siege: 'Sacked on 9%+ of his dropbacks.',
 	turnover_watch: 'Intercepted on 3%+ of his throws.',
@@ -107,6 +109,8 @@ export function boardTags(b: Board): string[] {
 	};
 	if (b.qb) {
 		person(b.qb);
+		if (b.qb.labels.some((l) => l === 'gunslinger' || l === 'quick_game'))
+			used.add('adjusted_air_yards');
 		if (b.qb.returning) used.add('returning');
 		else if (b.qb.changed) used.add('changed');
 		tags(b.qb.labels).forEach((l) => used.add(l));
