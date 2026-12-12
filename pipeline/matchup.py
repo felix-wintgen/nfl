@@ -734,7 +734,7 @@ def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
     reports = load_reports(con, injuries_file, roster_file, week, defense)
     injuries, def_report, listed, missed = reports.injuries, reports.def_report, reports.listed, reports.missed
     reported, recently_out, ruled_out = reports.reported, reports.recently_out, reports.ruled_out
-    # Until a team's final report is out, the board shows last game and practice instead.
+    # Until a team's final report is in the data, the board shows last game and practice instead.
     with_status = {r["team"] for r in [*injuries.values(), *def_report.values()]}
     gameday = {t: date.fromisoformat(str(g["gameday"])) for g in games for t in (g["home_team"], g["away_team"])}
     pending = pending_teams(gameday, with_status)
@@ -805,7 +805,7 @@ def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
             "rookie": r.get("rookie_year") == season,
             "status": inj["report_status"] if inj else None,
             "injury": rep.get("report_primary_injury") or rep.get("practice_primary_injury"),
-            # Before the final report only: what the board knows instead of a game status.
+            # Until the final report is in the data: what the board knows instead of a game status.
             "practice": practice(rep.get("practice_status")) if early and rep.get("team") == team else None,
             "missed_last": early and (pid, last_week.get(team)) in missed,
         }

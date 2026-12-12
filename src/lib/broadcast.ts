@@ -74,12 +74,12 @@ export const ABOUT: Record<string, string> = {
 	doubtful: "On this week's injury report as doubtful: unlikely to play.",
 	out: 'Ruled out for this game.',
 	injured_reserve: 'On injured reserve: out for at least several weeks.',
-	// Shown only until the final injury report; rates from 2022–2025 (last practice day of the week).
+	// Shown only until the final injury report is in the data; rates from 2022–2025 (last practice day of the week).
 	missed_last:
-		"Ruled out or inactive for his team's last game; this week's final injury report isn't out yet. Such players sat again 52% of the time: 98% when still not practicing, 3% when practicing fully.",
-	dnp: "Didn't practice this week; the final injury report isn't out yet. Such players sat 75% of the time, 98% if they also missed the last game.",
+		"Ruled out or inactive for his team's last game; this week's final injury report isn't in our data yet. Such players sat again 52% of the time: 98% when still not practicing, 3% when practicing fully.",
+	dnp: "Didn't practice this week; the final injury report isn't in our data yet. Such players sat 75% of the time, 98% if they also missed the last game.",
 	limited:
-		"Limited in practice this week; the final injury report isn't out yet. Such players sat 25% of the time."
+		"Limited in practice this week; the final injury report isn't in our data yet. Such players sat 25% of the time."
 };
 
 /** "Injured reserve" → "injured_reserve", the key for LABELS and ABOUT. */

@@ -11,7 +11,7 @@ export interface Person {
 	/** Injury report status this week ("Questionable", "Doubtful" …), if listed. */
 	status: string | null;
 	injury: string | null;
-	/** Until the team's final injury report is out: this week's practice and whether he missed last game. */
+	/** Until the team's final injury report is in the data: this week's practice and whether he missed last game. */
 	practice: 'dnp' | 'limited' | null;
 	missed_last: boolean;
 }
@@ -132,7 +132,7 @@ export interface Board {
 	out: OutPlayer[];
 	/** This team's defense: regulars who are out, by usual snap share. */
 	def_out?: DefOutPlayer[];
-	/** The team's final injury report (game statuses) isn't out yet. */
+	/** The team's final injury report (game statuses) isn't in the data yet: see reportNote. */
 	report_pending: boolean;
 }
 
