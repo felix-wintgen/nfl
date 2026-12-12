@@ -414,17 +414,23 @@ def write_logs(season: int, health: Dict, built_at: str, env: Dict[str, str]) ->
     for f in OUT.glob("build_log_*.tsv"):
         if f.stem[len("build_log_"):] not in (str(season), str(season - 1)):
             f.unlink()
+    row = log_row(health, built_at, env)
     for s in (season - 1, season):
         name = f"build_log_{s}.tsv"
         if repo:
             owner, site = repo.split("/")
+            url = f"https://{owner}.github.io/{site}/data/{name}"
             # The query string gets past Pages' cache: the log must be the last deploy's.
-            previous = fetch_log(f"https://{owner}.github.io/{site}/data/{name}?run={env.get('GITHUB_RUN_ID', '')}")
+            previous = fetch_log(f"{url}?run={env.get('GITHUB_RUN_ID', '')}")
         else:
+            url = str(OUT / name)
             previous = (OUT / name).read_text() if (OUT / name).exists() else None
-        text = append_log(previous, log_row(health, built_at, env)) if s == season else previous
+        text = append_log(previous, row) if s == season else previous
         if text:
             (OUT / name).write_text(text)
+        if s == season:
+            print(f"  build log: {url}" + (" (once deployed)" if repo else ""))
+            print("    " + "  ".join(f"{c}={v}" for c, v in zip(LOG_COLUMNS, row) if v))
 
 
 def main(argv: Optional[List[str]] = None) -> int:
