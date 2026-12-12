@@ -24,6 +24,7 @@ export interface QbStats {
 	pass_td: number;
 	ints: number;
 	sacks: number;
+	/** Adjusted for game state: each throw minus what its win probability adds league-wide. */
 	adot: number;
 	deep_rate: number;
 	sack_rate: number;

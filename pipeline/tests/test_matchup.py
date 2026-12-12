@@ -13,6 +13,7 @@ from matchup import (
     apply_rules,
     defense_out,
     defense_regulars,
+    GAME_STATE_AIR_YARDS,
     implied_scores,
     load_reports,
     offense_out,
@@ -25,6 +26,7 @@ from matchup import (
     pending_teams,
     replay,
     unavailable,
+    usage,
     win_prob,
 )
 
@@ -339,3 +341,19 @@ def test_our_starter():
     assert pick("backup") == "vet"                          # last game's QB is out: the most-used available
     out.update({"vet", "rookie"})
     assert pick("backup") is None
+
+
+def test_qb_depth_is_adjusted_for_game_state(tmp_path):
+    """A throw while losing badly counts shallower, one while well ahead deeper: style, not score."""
+    cols = ("season, week, game_id, posteam, wp, is_pass, is_sack, is_scramble, is_complete, is_int, is_td, "
+            "air_yards, passer_player_id, receiver_player_id, rusher_player_id, yards_gained, epa, down, "
+            "yardline_100, field_zone")
+    row = "(2026, {wk}, 'g{wk}', 'MIA', {wp}, true, false, false, true, false, false, 10.0, 'qb', 'wr', NULL::VARCHAR, 10, 0.1, 1, 50, 'midfield')"
+    plays = [row.format(wk=1, wp=0.05)] * 2 + [row.format(wk=2, wp=0.95)] * 2
+    path = tmp_path / "plays.parquet"
+    con = duckdb.connect()
+    con.execute(f"COPY (SELECT * FROM (VALUES {', '.join(plays)}) t({cols})) TO '{path}' (FORMAT parquet)")
+    adot = {r["w"]: r["adot"] for r in usage(con, [str(path)], 2026, 3)["qb"]}
+    losing, ahead = 10 - GAME_STATE_AIR_YARDS[0], 10 - GAME_STATE_AIR_YARDS[9]
+    assert adot[2] == pytest.approx(losing)            # 9.23: chasing the game made it look deeper
+    assert adot[3] == pytest.approx((losing + ahead) / 2)

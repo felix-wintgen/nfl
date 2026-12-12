@@ -123,6 +123,11 @@ def record(results: List[Tuple[int, int]]) -> str:
 # ---------------------------------------------------------------------------
 # Season-to-date usage, per week, for the replay.
 
+# A QB's depth is adjusted for game state: each throw minus what its win probability adds
+# league-wide, by tenth (0-10% ... 90-100%). Teams chasing a game throw deeper, teams ahead
+# shorter; adjusted, it's his style, not his team's record. Completed seasons 2022-2025.
+GAME_STATE_AIR_YARDS = (0.77, 0.91, 0.01, 0.22, -0.11, -0.40, -0.51, -0.34, -0.39, -0.49)
+
 PLAYER_SQL = """
 WITH p AS (
     SELECT * FROM read_parquet({files}, union_by_name = true)
@@ -168,7 +173,7 @@ qb AS (  -- dropbacks: passes, sacks and scrambles
            count(*) FILTER (WHERE p.is_sack) AS sacks,
            count(*) FILTER (WHERE p.is_scramble) AS scrambles,
            coalesce(sum(p.yards_gained) FILTER (WHERE p.is_scramble), 0) AS scramble_yards,
-           avg(p.air_yards) AS adot,
+           avg(p.air_yards - coalesce(list_extract({gs}, least(floor(p.wp * 10), 9)::INT + 1), 0)) AS adot,
            avg((p.air_yards >= 20)::INT) FILTER (WHERE p.air_yards IS NOT NULL) AS deep_rate,
            avg(p.epa) AS epa,
            count(DISTINCT p.game_id) AS games
@@ -211,7 +216,7 @@ def _rows(con: duckdb.DuckDBPyConnection, sql: str) -> List[Dict]:
 
 def usage(con: duckdb.DuckDBPyConnection, files: List[str], season: int, week: int) -> Dict[str, List[Dict]]:
     """Per-week season-to-date usage tables: target, rush, qb, team games, and per-game usage."""
-    head = PLAYER_SQL.format(files=files, season=season, week=week)
+    head = PLAYER_SQL.format(files=files, season=season, week=week, gs=list(GAME_STATE_AIR_YARDS))
     out = {
         "target": _rows(con, head + "SELECT tg.*, coalesce(recent.t3, 0) AS t3 FROM tg LEFT JOIN recent USING (w, team, id)"),
         "rush": _rows(con, head + "SELECT * FROM ru"),

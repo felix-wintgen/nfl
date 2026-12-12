@@ -46,8 +46,10 @@ export const LABELS: Record<string, string> = {
 
 /** What each tag means, in plain words; the bars match pipeline/matchup.py. Order = legend order. */
 export const ABOUT: Record<string, string> = {
-	gunslinger: 'Throws deep: 8.8+ air yards per pass on average.',
-	quick_game: 'Gets the ball out short: 6.3 air yards per pass or less.',
+	gunslinger:
+		'Throws deep: 8.8+ adjusted air yards per pass on average. Adjusted for the game: a team chasing it throws deeper, one protecting a lead shorter; we take that out.',
+	quick_game:
+		'Gets the ball out short: 6.3 adjusted air yards per pass or less. Adjusted for the game: a team chasing it throws deeper, one protecting a lead shorter; we take that out.',
 	dual_threat: 'Runs a lot: 12%+ of his plays are runs or scrambles, or 30+ rushing yards a game.',
 	under_siege: 'Sacked on 9%+ of his dropbacks.',
 	turnover_watch: 'Intercepted on 3%+ of his throws.',
@@ -132,16 +134,16 @@ type Line<S> = (pl: Player<S>) => string;
 
 const QB: Record<string, Line<QbStats>[]> = {
 	gunslinger: [
-		(q) => `He'll let it rip: ${n1(q.stats.adot)} air yards per throw.`,
+		(q) => `He'll let it rip: ${n1(q.stats.adot)} adjusted air yards per throw.`,
 		(q) => `A gunslinger. ${p(q.stats.deep_rate)} of his passes travel 20+ yards in the air.`,
 		(q) =>
-			`No checkdown merchant: ${q.last} pushes it downfield, ${n1(q.stats.adot)} air yards a throw.`
+			`No checkdown merchant: ${q.last} pushes it downfield, ${n1(q.stats.adot)} adjusted air yards a throw.`
 	],
 	quick_game: [
-		(q) => `Gets the ball out quick: just ${n1(q.stats.adot)} air yards per throw.`,
+		(q) => `Gets the ball out quick: just ${n1(q.stats.adot)} adjusted air yards per throw.`,
 		() => `Death by paper cuts: short, fast, on time.`,
 		(q) =>
-			`The quick game is the game plan. ${q.last} averages ${n1(q.stats.adot)} air yards a throw.`
+			`The quick game is the game plan. ${q.last} averages ${n1(q.stats.adot)} adjusted air yards a throw.`
 	],
 	dual_threat: [
 		(q) => `Dangerous with his legs: ${Math.round(q.stats.rush_ypg)} rushing yards a game.`,

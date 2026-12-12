@@ -53,6 +53,7 @@ A spotting board: **someone who tunes in with seconds to spare knows who matters
 
 - **Usage, not efficiency.** Shares of targets, air yards and carries carry over to the next game (r = 0.56–0.82); EPA per touch doesn't (r ≈ 0.08). Labels rest on usage.
 - **Active games only.** Shares count only games a player was active for: a missed game is missing data, not zero targets. "On the rise" counts healthy scratches as zero but skips injuries, so a comeback isn't a rise. Labels fire more often for players who missed games (go-to guy 74% of team-weeks, was 59%); the bars stayed put rather than take labels from healthy players.
+- **QB depth is adjusted for the game**, our thumb on the scale: each throw minus what its win probability adds league-wide (+0.8 air yards losing, −0.4 to −0.5 ahead; 2022–2025), so a QB chasing games isn't a gunslinger for it (McCord, Miami 2026). The board calls it "adjusted air yards". It predicts the next game better (r 0.233 → 0.246, 2022–2026); for the other labels' stats the adjustment gained nothing.
 - **Sticky labels.** Earned at one bar, kept until clearly below a lower one, so a player at the threshold doesn't flicker. The bars are in the tag legend below the boards (`ABOUT` in `broadcast.ts`), the user-facing reference.
 
 ### The starting QB
