@@ -11,6 +11,7 @@ board from schedules, rosters, injuries, snap counts and depth charts
     static/data/games.json
     static/data/matchups.json             (the upcoming week's spotting board)
     static/data/manifest.json
+    static/data/build_log_{season}.tsv    (one line per build, this season and last)
 
 Usage:
     python pipeline/build.py                  # 2022 .. latest available season
@@ -45,6 +46,12 @@ FIRST_SEASON = 2022  # first season with FTN charting
 MIN_PARTICIPATION_MATCH = 0.95
 MIN_FTN_MATCH = 0.90
 MIN_FULL_SEASON_PLAYS = 30000
+
+# One line per deployed build, per season: when and why it ran, and what nflverse had.
+# The site keeps no state, so each build carries the log over from the live site.
+# Add columns only at the end, so older rows still line up.
+LOG_COLUMNS = ("built_at", "trigger", "schedule", "commit", "run", "week", "injuries_as_of",
+               "missing", "no_injury_report", "plays_lagging")
 
 
 def download(tag: str, name: str, refresh: bool) -> Optional[Path]:
@@ -350,6 +357,7 @@ def data_health(con: duckdb.DuckDBPyConnection, season: int, games: Path, injuri
         boards = [b for g in res["games"] for b in g["boards"].values()]
         health.update({
             "week": res["week"],
+            "injuries_as_of": res.get("injuries_as_of"),
             "no_injury_report": [t for t in teams if t not in listed],
             "qb_listed_only": sum(bool(b["qb"] and b["qb"].get("listed")) for b in boards),
             "qb_two_names": sum(bool(b["qb"] and b["qb"].get("alt")) for b in boards),
@@ -358,6 +366,65 @@ def data_health(con: duckdb.DuckDBPyConnection, season: int, games: Path, injuri
             "qb_none": sum(b["qb"] is None for b in boards),
         })
     return health
+
+
+def fetch_log(url: str) -> Optional[str]:
+    """A build log from the live site; None if it has none yet. Any other failure raises: the
+    build stops and the live log stays, rather than deploying one with its history lost."""
+    try:
+        with urllib.request.urlopen(url, timeout=30) as resp:
+            return resp.read().decode()
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+
+
+def log_row(health: Dict, built_at: str, env: Dict[str, str]) -> List[str]:
+    """This build's log line, in LOG_COLUMNS order."""
+    schedule = ""
+    if env.get("GITHUB_EVENT_NAME") == "schedule" and env.get("GITHUB_EVENT_PATH"):
+        schedule = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text()).get("schedule", "")
+    values = {
+        "built_at": built_at,
+        "trigger": health.get("trigger", "local"),
+        "schedule": schedule,  # the cron line; GitHub doesn't say which of its slots this run was
+        "commit": env.get("GITHUB_SHA", "")[:7],
+        "run": env.get("GITHUB_RUN_ID", ""),
+        "week": health.get("week", ""),
+        "injuries_as_of": health.get("injuries_as_of") or "",
+        "missing": ",".join(health.get("missing", [])),
+        "no_injury_report": len(health.get("no_injury_report", [])),
+        "plays_lagging": len(health.get("plays_lagging", [])),
+    }
+    return [str(values[c]).replace("\t", " ") for c in LOG_COLUMNS]
+
+
+def append_log(previous: Optional[str], row: List[str]) -> str:
+    """The log with this build's line added; a new log starts with the header."""
+    text = previous.rstrip("\n") + "\n" if previous else "\t".join(LOG_COLUMNS) + "\n"
+    return text + "\t".join(row) + "\n"
+
+
+def write_logs(season: int, health: Dict, built_at: str, env: Dict[str, str]) -> None:
+    """Append to this season's log and carry last season's over; older seasons drop off, so
+    the site holds two logs at most. In Actions they come from the live site, locally from
+    static/data."""
+    repo = env.get("GITHUB_REPOSITORY", "")
+    for f in OUT.glob("build_log_*.tsv"):
+        if f.stem[len("build_log_"):] not in (str(season), str(season - 1)):
+            f.unlink()
+    for s in (season - 1, season):
+        name = f"build_log_{s}.tsv"
+        if repo:
+            owner, site = repo.split("/")
+            # The query string gets past Pages' cache: the log must be the last deploy's.
+            previous = fetch_log(f"https://{owner}.github.io/{site}/data/{name}?run={env.get('GITHUB_RUN_ID', '')}")
+        else:
+            previous = (OUT / name).read_text() if (OUT / name).exists() else None
+        text = append_log(previous, log_row(health, built_at, env)) if s == season else previous
+        if text:
+            (OUT / name).write_text(text)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -374,12 +441,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     build_meta(con, seasons, args.refresh)
     health = build_matchups(con, max(seasons), args.refresh)
 
+    built_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     manifest = {
-        "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "built_at": built_at,
         "seasons": infos,
         "health": health,
     }
     (OUT / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    write_logs(max(seasons), health, built_at, dict(os.environ))
 
     problems = check(infos)
     for p in problems:
