@@ -25,7 +25,7 @@ All data comes from the `nflverse/nflverse-data` GitHub releases:
 ## Architecture
 
 ```
-GitHub Action (every push, daily 08:50 UTC)
+GitHub Action (every push, every 6 hours)
   └─ pipeline/build.py (Python + DuckDB)
        plays:     join pbp ⟷ participation ⟷ FTN per play, derive columns
                   → plays_{season}.parquet, fourth_{season}.parquet
@@ -42,7 +42,7 @@ Browser
 
 - **No server.** Queries run in the visitor's browser, so the build costs the same for one user or many. Finished seasons' play files (play-by-play, participation, FTN) are cached between builds.
 - **Derived columns** (personnel grouping, defensive package, distance bucket, field zone, score state …) are DuckDB macros in `pipeline/derive.py`, computed once so the frontend SQL stays simple.
-- **Build timing.** 08:50 UTC: after the night play-by-play and the Tuesday odds gap, before the winter 05:00 Eastern re-pull (10:00 UTC), and away from the top of the hour, where GitHub delays scheduled runs most. GitHub starts it late anyway (2 to 21 hours, median 9, since November 2026) and may skip a day, so a build can land before Friday's statuses do; pushes rebuild too; the corner of every page shows when the data was built. A failed sanity check stops the deploy and the last good site stays up.
+- **Build timing.** Every six hours (02:50, 08:50, 14:50, 20:50 UTC), because GitHub starts scheduled runs late: the single 08:50 run started 2 to 21 hours late from November 2026, 12 to 17 hours in December, often before nflverse's 07:00 UTC injury update, so a Thursday game showed its report pending until kickoff. Four runs a day keep the board within about six hours of nflverse, whatever the delay; an external trigger would have been on time, at the cost of a token stored with a third party. Pushes rebuild too; the corner of every page shows when the data was built. A failed sanity check stops the deploy and the last good site stays up.
 - **Data-health record.** Each build logs, also into `manifest.json`: what triggered it, missing files, played games whose plays aren't in yet, regulars whose snap counts don't join (outside the line, normally none), teams without an injury report, and how the QB was picked (two names, no dropbacks yet, none, outvoted by the listing and the depth chart). It changes nothing on the board; it's the record for deciding which nflverse gap needs handling.
 
 ## Game day
@@ -64,7 +64,7 @@ Three opinions, each skipped if its QB is unavailable:
 2. **nflverse's listed starter**, filled about two days before kickoff.
 3. **QB1 on nflverse's daily depth chart.** It catches trades first (Cousins to Minnesota, 2026).
 
-The numbers rebuild each source as the 08:50 UTC build would have seen it: the listing from nflverse's git history (`nfldata`, a commit about every 10 minutes), the depth chart from its daily snapshots, which start in August 2025, hence 2025 and 2026 only.
+The numbers rebuild each source as an 08:50 UTC build would have seen it: the listing from nflverse's git history (`nfldata`, a commit about every 10 minutes), the depth chart from its daily snapshots, which start in August 2025, hence 2025 and 2026 only.
 
 **After the final report, the board names the one two of them agree on**, else the depth chart's: right 99.1% (2025) and 98.7% (2026), against 96.7% and 96.0% for ours alone. **Before the report, ours comes first** (95.0% and 94.4%): the others lag behind injuries, and a hurt starter stays QB1 on the depth chart. A dissenting name is shown second, with its source; either name is right 99–100% after the report. The depth chart can't overrule ours and the listing when they agree (that would lose 12 to 8); it breaks their ties, fills blanks, and goes first only when all three differ.
 

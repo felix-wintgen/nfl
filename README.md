@@ -44,7 +44,7 @@ pipeline/.venv/bin/python pipeline/replay/compare.py pipeline/replay/out/before_
 
 ## Deployment
 
-[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) rebuilds the data and deploys the site to GitHub Pages on every push to `main`, daily at 08:50 UTC, and on demand (Actions → Build and deploy → Run workflow). If the pipeline's sanity checks fail, nothing is deployed and the previous site stays up.
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) rebuilds the data and deploys the site to GitHub Pages on every push to `main`, every six hours, and on demand (Actions → Build and deploy → Run workflow). If the pipeline's sanity checks fail, nothing is deployed and the previous site stays up.
 
 One-time setup: in the repository settings, set **Pages → Build and deployment → Source** to **GitHub Actions**.
 
