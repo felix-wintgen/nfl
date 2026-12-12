@@ -192,13 +192,35 @@
 		</header>
 
 		<div class="boards">
-			<OffenseBoard board={game.boards.away} team={away} opponent={home} season={data.season} />
-			<OffenseBoard board={game.boards.home} team={home} opponent={away} season={data.season} />
+			<OffenseBoard
+				board={game.boards.away}
+				team={away}
+				opponent={home}
+				season={data.season}
+				asOf={data.injuries_as_of}
+			/>
+			<OffenseBoard
+				board={game.boards.home}
+				team={home}
+				opponent={away}
+				season={data.season}
+				asOf={data.injuries_as_of}
+			/>
 		</div>
 
 		<div class="boards outs">
-			<TeamOut board={game.boards.away} team={away} season={data.season} />
-			<TeamOut board={game.boards.home} team={home} season={data.season} />
+			<TeamOut
+				board={game.boards.away}
+				team={away}
+				season={data.season}
+				asOf={data.injuries_as_of}
+			/>
+			<TeamOut
+				board={game.boards.home}
+				team={home}
+				season={data.season}
+				asOf={data.injuries_as_of}
+			/>
 		</div>
 		<!-- nflverse's roster has no PFR id for linemen, so their snaps don't join: say so rather than look healthy. -->
 		<p class="fine muted">Offensive linemen aren't covered.</p>

@@ -168,7 +168,22 @@ export interface Game {
 export interface Matchups {
 	season: number;
 	week: number;
+	/** When nflverse last updated the injury file; null: no injury file in this build. */
+	injuries_as_of?: string | null;
 	games: Game[];
+}
+
+/** For a board whose final injury report isn't in the data: missing, never healthy. */
+export function reportNote(asOf: string | null | undefined): string {
+	if (!asOf) return 'No injury data in this build: game statuses unknown.';
+	const when = new Date(asOf).toLocaleString(undefined, {
+		weekday: 'short',
+		day: 'numeric',
+		month: 'short',
+		hour: 'numeric',
+		minute: '2-digit'
+	});
+	return `Final injury report not in the data yet (injury data as of ${when}).`;
 }
 
 let cached: Promise<Matchups | null> | null = null;

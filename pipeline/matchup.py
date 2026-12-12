@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable, Dict, List, NamedTuple, Optional, Set, Tuple
 
@@ -366,10 +366,23 @@ def replay(stats: Dict[Tuple[int, str], Dict[str, Dict]], week: int) -> Tuple[Di
     return held, prev
 
 
-def report_pending(has_status: bool, gameday: date, today: date) -> bool:
-    """The team's final injury report isn't out yet: none of its players has a game status,
-    and it's more than a day before kickoff (the report comes the day before, Friday for Sunday)."""
-    return not has_status and today < gameday - timedelta(days=1)
+def pending_teams(gameday: Dict[str, date], with_status: Set[str]) -> Set[str]:
+    """Teams whose final injury report isn't in the data: none of their players has a game status,
+    and no team playing the same day has one either (those reports come out together, so a team
+    with nobody listed beside them has a clean report). The calendar alone never says it's out:
+    nflverse's file lags the report, and a failed or empty fetch has no statuses at all (Week 14
+    2026: built 01:56 UTC Saturday, no Sunday team had its Friday statuses yet)."""
+    reported_days = {d for t, d in gameday.items() if t in with_status}
+    return {t for t, d in gameday.items() if t not in with_status and d not in reported_days}
+
+
+def unavailable(r: Optional[Dict], inj: Optional[Dict], team: str) -> bool:
+    """Ruled out for this week's game, or not on the team's active roster any more (cut, traded,
+    injured reserve). The game status comes first: a player ruled out but not on injured reserve
+    is still "ACT" on the roster and first on the depth chart."""
+    if inj is not None and inj["report_status"] == "Out":
+        return True
+    return r is None or r.get("status") != "ACT" or r.get("team") != team
 
 
 def practice(status: Optional[str]) -> Optional[str]:
@@ -719,7 +732,7 @@ def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
     # Until a team's final report is out, the board shows last game and practice instead.
     with_status = {r["team"] for r in [*injuries.values(), *def_report.values()]}
     gameday = {t: date.fromisoformat(str(g["gameday"])) for g in games for t in (g["home_team"], g["away_team"])}
-    pending = {t for t, d in gameday.items() if report_pending(t in with_status, d, today)}
+    pending = pending_teams(gameday, with_status)
     last_week = {t: max((g["week"] for g in sched if g["week"] < week and t in (g["home_team"], g["away_team"])), default=None)
                  for t in gameday}
     # Once a game is played, "questionable" and "doubtful" are answered: keep only who was ruled out.
@@ -792,13 +805,8 @@ def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
             "missed_last": early and (pid, last_week.get(team)) in missed,
         }
 
-    def unavailable(pid: str, team: str) -> bool:
-        """Not on the team's active roster any more (cut, traded, injured reserve) or ruled out."""
-        r = roster.get(pid)
-        inj = injuries.get(pid)
-        if inj is not None and inj["report_status"] == "Out":
-            return True
-        return r is None or r.get("status") != "ACT" or r.get("team") != team
+    def out_for(pid: str, team: str) -> bool:
+        return unavailable(roster.get(pid), injuries.get(pid), team)
 
     def labels(team: str, group: str, pid: str) -> Tuple[List[str], List[str]]:
         now = held.get((team, group, pid), [])
@@ -820,12 +828,12 @@ def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
 
         qbs = s["qbs"]
         last = last_qb.get(team)
-        starter = our_starter(qbs, last, lambda p: unavailable(p, team), recently_out, team not in pending,
+        starter = our_starter(qbs, last, lambda p: out_for(p, team), recently_out, team not in pending,
                               lambda p: was_starter(p, team))
         # Two more opinions, then the vote (see pick_qb).
-        if listed and unavailable(listed, team):
+        if listed and out_for(listed, team):
             listed = None
-        depth = next((pid for pid in depth_qbs.get(team, []) if not unavailable(pid, team)), None)
+        depth = next((pid for pid in depth_qbs.get(team, []) if not out_for(pid, team)), None)
         starter, pick = pick_qb(starter, listed, depth, team not in pending)
         qb = None
         if starter:
@@ -840,7 +848,7 @@ def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
         targets = []
         for pid in sorted(s["targets"], key=lambda p: (*by_share(s["targets"][p]), p)):
             st = s["targets"][pid]
-            if unavailable(pid, team) or positions.get(pid) not in ("WR", "TE", "RB", "FB"):
+            if out_for(pid, team) or positions.get(pid) not in ("WR", "TE", "RB", "FB"):
                 continue
             now, new = labels(team, "targets", pid)
             extra = ["on_the_rise"] if on_the_rise(st) and "go_to" not in now else []
@@ -855,7 +863,7 @@ def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
 
         backs = []
         for pid in sorted(s["backs"], key=lambda p: (-s["backs"][p]["carries"], p)):
-            if unavailable(pid, team):
+            if out_for(pid, team):
                 continue
             now, new = labels(team, "backs", pid)
             backs.append({**person(pid), "stats": s["backs"][pid], "labels": now, "new": new})
@@ -890,7 +898,10 @@ def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
             "report_pending": team in pending,
         }
 
-    result = {"season": season, "week": week, "games": []}
+    # When nflverse last updated the injury file: the board shows it while a report is missing.
+    as_of = datetime.fromtimestamp(injuries_file.stat().st_mtime, timezone.utc).isoformat(timespec="minutes") \
+        if injuries_file else None
+    result = {"season": season, "week": week, "injuries_as_of": as_of, "games": []}
     for g in games:
         imp = implied_scores(g["spread_line"], g["total_line"])
         result["games"].append({

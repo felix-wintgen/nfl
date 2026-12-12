@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
+import duckdb
 import pytest
 
 from matchup import (
@@ -13,6 +14,7 @@ from matchup import (
     defense_out,
     defense_regulars,
     implied_scores,
+    load_reports,
     offense_out,
     on_the_rise,
     our_starter,
@@ -20,8 +22,9 @@ from matchup import (
     player_stats,
     practice,
     record,
-    report_pending,
+    pending_teams,
     replay,
+    unavailable,
     win_prob,
 )
 
@@ -126,13 +129,61 @@ def test_no_rise_from_coming_back_from_injury():
     assert on_the_rise(player_stats(u, {}, scratch)[(w, "LA")]["targets"]["p"])
 
 
-@pytest.mark.parametrize("has_status, today, pending", [
-    (False, date(2026, 10, 30), True),   # Friday morning, Monday game: report not out
-    (False, date(2026, 11, 1), False),   # Sunday: Saturday's report is out, even with no statuses
-    (True, date(2026, 10, 30), False),   # a game status on the team means the report is out
+SUN, MON = date(2026, 12, 13), date(2026, 12, 14)
+WEEK_14 = {"CHI": SUN, "MIA": SUN, "CIN": SUN, "BUF": SUN, "PIT": MON, "JAX": MON}
+
+
+@pytest.mark.parametrize("with_status, pending", [
+    # Friday's report is in: CIN lists nobody, so his day's reports say he's clean.
+    ({"CHI", "MIA", "BUF", "PIT"}, set()),
+    # Sunday's reports are in, Monday's aren't.
+    ({"CHI", "MIA", "BUF"}, {"PIT", "JAX"}),
+    # The file lags the report (Week 14 2026, built Saturday 01:56 UTC), or the fetch failed or
+    # came back empty: no statuses anywhere is unknown, never healthy, however close the game is.
+    (set(), set(WEEK_14)),
 ])
-def test_final_report_is_pending_until_the_day_before(has_status, today, pending):
-    assert report_pending(has_status, date(2026, 11, 2), today) is pending
+def test_final_report_is_in_the_data_or_pending(with_status, pending):
+    assert pending_teams(WEEK_14, with_status) == pending
+
+
+def injury_file(tmp_path, rows):
+    cols = "season, week, team, gsis_id, position, full_name, report_status, report_primary_injury, practice_status"
+    con = duckdb.connect()
+    con.execute(f"CREATE TABLE inj AS SELECT * FROM (VALUES {', '.join(map(str, rows))}) t({cols})"
+                if rows else f"CREATE TABLE inj ({', '.join(c + (' INTEGER' if c in ('season', 'week') else ' VARCHAR') for c in cols.split(', '))})")
+    path = tmp_path / "injuries.parquet"
+    con.execute(f"COPY inj TO '{path}' (FORMAT parquet)")
+    return con, path
+
+
+def test_out_but_not_on_injured_reserve_is_out(tmp_path):
+    """Colston Loveland, Week 14 2026: ruled out with a sprained MCL, still ACT on the roster
+    and TE1 on the depth chart. The game status decides."""
+    con, inj = injury_file(tmp_path, [
+        (2026, 14, "CHI", "te1", "TE", "Tight End", "Out", "Knee", "Did Not Participate In Practice"),
+        (2026, 14, "CHI", "rb1", "RB", "Running Back", "Questionable", "Ankle", "Limited Participation in Practice"),
+        (2026, 13, "CHI", "te1", "TE", "Tight End", "Out", "Knee", "Did Not Participate In Practice"),
+    ])
+    roster = {p: {"team": "CHI", "status": "ACT"} for p in ("te1", "rb1", "wr1")}
+    reports = load_reports(con, inj, None, 14, {})
+    assert {p: r["report_status"] for p, r in reports.injuries.items()} == {"te1": "Out", "rb1": "Questionable"}
+    assert pending_teams({"CHI": SUN, "MIA": SUN}, {r["team"] for r in reports.injuries.values()}) == set()
+    # Off the board's targets and backs; a questionable back and a healthy starter stay.
+    assert [p for p in roster if unavailable(roster[p], reports.injuries.get(p), "CHI")] == ["te1"]
+    s = {"targets": {"te1": {"share": 0.2}, "wr1": {"share": 0.25}}, "backs": {"rb1": {"rb_share": 0.6}}, "qbs": {}}
+    out = offense_out("CHI", set(reports.injuries), roster, reports.injuries, s, {}, {}, 13, {}, [], [], person)
+    assert [(o["id"], o["status"]) for o in out] == [("te1", "Out"), ("rb1", "Questionable")]
+    # Injured reserve still reads from the roster.
+    assert unavailable({"team": "CHI", "status": "RES"}, None, "CHI")
+
+
+@pytest.mark.parametrize("fetch", ["failed", "empty"])
+def test_no_injury_data_is_never_healthy(tmp_path, fetch):
+    con, inj = injury_file(tmp_path, [])
+    reports = load_reports(con, None if fetch == "failed" else inj, None, 14, {})
+    assert reports.injuries == {} and reports.def_report == {}
+    # Every team stays pending: the board shows last game and practice, and says the report is missing.
+    assert pending_teams(WEEK_14, {r["team"] for r in reports.injuries.values()}) == set(WEEK_14)
 
 
 def test_practice_status():

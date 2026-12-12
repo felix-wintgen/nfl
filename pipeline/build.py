@@ -20,6 +20,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import email.utils
 import json
 import os
 import sys
@@ -56,11 +57,15 @@ def download(tag: str, name: str, refresh: bool) -> Optional[Path]:
     try:
         with urllib.request.urlopen(f"{RELEASES}/{tag}/{name}", timeout=120) as resp:
             tmp.write_bytes(resp.read())
+            modified = resp.headers.get("Last-Modified")
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None
         raise
     tmp.replace(path)
+    if modified:  # the file's age is nflverse's, not the download's: the board shows it
+        t = email.utils.parsedate_to_datetime(modified).timestamp()
+        os.utime(path, (t, t))
     return path
 
 
