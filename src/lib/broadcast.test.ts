@@ -203,6 +203,7 @@ describe('who is out', () => {
 
 	it('explains a missed last game like the offense does', () => {
 		expect(statusKey('Missed last game')).toBe('missed_last');
+		expect(statusKey('Hurt last game')).toBe('hurt_last');
 	});
 });
 
@@ -214,6 +215,7 @@ describe('tags', () => {
 	it('shows last game and practice before the final report', () => {
 		const p = { ...person, missed_last: true, practice: 'dnp' as const };
 		expect(healthTags(p).map((t) => t.key)).toEqual(['missed_last', 'dnp']);
+		expect(healthTags({ ...person, hurt_last: true }).map((t) => t.key)).toEqual(['hurt_last']);
 		expect(healthTags({ ...person, status: 'Questionable' })).toEqual([
 			{ key: 'questionable', tone: 'warn' }
 		]);

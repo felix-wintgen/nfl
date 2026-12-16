@@ -306,7 +306,8 @@ def build_matchups(con: duckdb.DuckDBPyConnection, season: int, refresh: bool) -
         print(f"  matchups: skipped, no roster file for {season}")
     else:
         res = matchup.build(con, OUT, season, games, roster, injuries, snaps_file=snaps,
-                            prev_snaps_file=prev_snaps, depth_file=depth)
+                            prev_snaps_file=prev_snaps, depth_file=depth,
+                            pbp_file=download("pbp", f"play_by_play_{season}.parquet", False))
         if res is None:
             stale.unlink(missing_ok=True)
             print("  matchups: no upcoming games")

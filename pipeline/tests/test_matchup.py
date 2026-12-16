@@ -14,6 +14,7 @@ from matchup import (
     defense_out,
     defense_regulars,
     GAME_STATE_AIR_YARDS,
+    hurt_last,
     implied_scores,
     load_reports,
     offense_out,
@@ -285,6 +286,58 @@ def test_defense_out_statuses_new_and_order():
     # After the report, "missed last game" no longer stands in for a status; a traded-in
     # defender is never Detroit's regular on Atlanta's snaps.
     assert [o["id"] for o in defense_out(pending=False, **kw)] == ["ir", "out", "hurt_last"]
+
+
+def test_hurt_last_game_until_the_final_report():
+    """Bush (Chicago, Dec 2026): hurt in the last game, then on injured reserve, but the roster still
+    had him active and IR players have no report row. Before the final report he shows; once the
+    team's report is in, the tag goes with it, row or no row."""
+    regs = {("bush", "CHI"): {"share": 0.9, "season": 2026, "week": 14, "team": "CHI"}}
+    defense = {"bush": {"team": "CHI", "status": "ACT", "position": "LB"}}
+    kw = dict(team="CHI", season=2026, regulars=regs, defense=defense, report={}, missed=set(),
+              last_wk=14, person=person, hurt={("bush", 14)})
+    assert [(o["id"], o["status"]) for o in defense_out(pending=True, **kw)] == [("bush", "Hurt last game")]
+    assert defense_out(pending=False, **kw) == []
+    # Once the roster catches up, injured reserve takes over, report or not.
+    defense["bush"]["status"] = "RES"
+    assert [o["status"] for o in defense_out(pending=False, **kw)] == ["Injured reserve"]
+    # Hurt in an earlier game doesn't count.
+    defense["bush"]["status"] = "ACT"
+    assert defense_out(pending=True, **{**kw, "hurt": {("bush", 13)}}) == []
+
+    s = {"targets": {"wr": {"share": 0.2}}, "backs": {}, "qbs": {}}
+    roster = {"wr": {"team": "CHI", "status": "ACT"}}
+    args = ("CHI", {"wr"}, roster, {}, s, {}, {}, 14, {}, [], [], person, {})
+    assert [o["status"] for o in offense_out(*args, pending=True, hurt={("wr", 14)})] == ["Hurt last game"]
+    assert offense_out(*args, pending=False, hurt={("wr", 14)}) == []
+    # Missed the last game says more than hurt in it (he can't be both, but the order is the rule).
+    assert [o["status"] for o in offense_out(*args, pending=True, missed={("wr", 14)}, hurt={("wr", 14)})] \
+        == ["Missed last game"]
+
+
+def test_hurt_last_reads_the_play_by_play(tmp_path):
+    con = duckdb.connect()
+    plays = [  # week, game, play, desc
+        (14, "g14", 10, "(Shotgun) 14-K.McCord pass short left ... CHI-12-D.Bush was injured during the play."),
+        (14, "g14", 20, "30-K.Allen up the middle (21-C.Lewis). CHI-21-C.Lewis was injured during the play."),
+        (14, "g14", 30, "5-J.Wright left guard ** Injury Update: CHI-21-C.Lewis has returned to the game."),
+        (14, "g14", 40, "Pass incomplete. CHI-21-C.Lewis was injured during the play."),  # hurt again, not back
+        (14, "g14", 50, "Run for 3 (48-D.Jackson). CHI-48-D.Jackson was injured during the play."),
+        (14, "g14", 60, "** Injury Update: CHI-48-D.Jackson has returned to the game."),
+        (14, "g14", 70, "Pass deep left. MIA-89-W.Kacmarek was injured during the play."),
+        (13, "g13", 10, "Run. CHI-55-X.Old was injured during the play."),
+    ]
+    con.execute("CREATE TABLE p (season INTEGER, week INTEGER, game_id VARCHAR, play_id INTEGER, \"desc\" VARCHAR)")
+    con.executemany("INSERT INTO p VALUES (2026, ?, ?, ?, ?)", plays)
+    con.execute(f"COPY p TO '{tmp_path}/pbp.parquet' (FORMAT parquet)")
+    con.execute("""CREATE TABLE r AS SELECT * FROM (VALUES
+        (14, 'CHI', 12.0, 'bush'), (14, 'CHI', 21.0, 'lewis'), (14, 'CHI', 48.0, 'jackson'),
+        (14, 'MIA', 89.0, 'kacmarek'), (13, 'CHI', 55.0, 'old')) t(week, team, jersey_number, gsis_id)""")
+    con.execute(f"COPY r TO '{tmp_path}/roster.parquet' (FORMAT parquet)")
+    got = hurt_last(con, tmp_path / "pbp.parquet", tmp_path / "roster.parquet", 2026, {"CHI": 14, "MIA": 14})
+    # Bush: no return. Lewis: returned, then hurt again. Jackson: returned. Old: week 13 isn't Chicago's last game.
+    assert got == {("bush", 14), ("lewis", 14), ("kacmarek", 14)}
+    assert hurt_last(con, None, tmp_path / "roster.parquet", 2026, {"CHI": 14}) == set()
 
 
 def test_offense_out_who_matters_and_order():

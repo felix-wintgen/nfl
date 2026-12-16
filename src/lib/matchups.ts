@@ -14,6 +14,8 @@ export interface Person {
 	/** Until the team's final injury report is in the data: this week's practice and whether he missed last game. */
 	practice: 'dnp' | 'limited' | null;
 	missed_last: boolean;
+	/** Until the final report is in the data: hurt in the last game, no return note. */
+	hurt_last?: boolean;
 }
 
 export interface QbStats {

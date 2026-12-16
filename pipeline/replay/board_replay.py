@@ -88,7 +88,8 @@ def replay(con, season: int, hist: dict | None):
                 con.execute(f"""COPY (SELECT * REPLACE (CASE WHEN week >= {week} THEN NULL ELSE report_status END AS report_status)
                     FROM '{injuries}') TO '{inj}' (FORMAT parquet)""")
             res = matchup.build(con, out, season, out / f"games_{snap}.parquet", roster, inj, today=today,
-                                snaps_file=snaps, prev_snaps_file=prev_snaps, depth_file=depth)
+                                snaps_file=snaps, prev_snaps_file=prev_snaps, depth_file=depth,
+                                pbp_file=CACHE / "pbp" / f"play_by_play_{season}.parquet")
             boards[f"{season}-{week}-{snap}"] = res
             for g in res["games"]:
                 for side in ("away", "home"):

@@ -41,6 +41,7 @@ export const LABELS: Record<string, string> = {
 	out: 'Out',
 	injured_reserve: 'Injured reserve',
 	missed_last: 'Missed last game',
+	hurt_last: 'Hurt last game',
 	dnp: 'Did not practice',
 	limited: 'Limited in practice'
 };
@@ -77,6 +78,9 @@ export const ABOUT: Record<string, string> = {
 	// Shown only until the final injury report is in the data; rates from 2022–2025 (last practice day of the week).
 	missed_last:
 		"Ruled out or inactive for his team's last game; this week's final injury report isn't in our data yet. Such players sat again 52% of the time: 98% when still not practicing, 3% when practicing fully.",
+	// Regulars, 2024–2025: the play-by-play's return notes start in 2024.
+	hurt_last:
+		"Hurt during his team's last game and didn't return; this week's final injury report isn't in our data yet. Such players sat 67% of the time.",
 	dnp: "Didn't practice this week; the final injury report isn't in our data yet. Such players sat 75% of the time, 98% if they also missed the last game.",
 	limited:
 		"Limited in practice this week; the final injury report isn't in our data yet. Such players sat 25% of the time."
@@ -84,7 +88,11 @@ export const ABOUT: Record<string, string> = {
 
 /** "Injured reserve" → "injured_reserve", the key for LABELS and ABOUT. */
 export const statusKey = (status: string) =>
-	status === 'Missed last game' ? 'missed_last' : status.toLowerCase().replaceAll(' ', '_');
+	status === 'Missed last game'
+		? 'missed_last'
+		: status === 'Hurt last game'
+			? 'hurt_last'
+			: status.toLowerCase().replaceAll(' ', '_');
 
 /**
  * Health tags next to a name: questionable or doubtful (players ruled out are under
@@ -95,6 +103,7 @@ export function healthTags(p: Person): { key: string; tone?: 'warn' }[] {
 	if (p.status === 'Questionable' || p.status === 'Doubtful')
 		out.push({ key: statusKey(p.status), tone: 'warn' });
 	if (p.missed_last) out.push({ key: 'missed_last', tone: 'warn' });
+	if (p.hurt_last) out.push({ key: 'hurt_last', tone: 'warn' });
 	if (p.practice === 'dnp') out.push({ key: 'dnp', tone: 'warn' });
 	if (p.practice === 'limited') out.push({ key: 'limited' });
 	return out;
@@ -334,8 +343,8 @@ export function outLine(o: OutPlayer): string {
 const MISSING = ['Out', 'Injured reserve', 'Doubtful'];
 
 /** "The Lions are without 5 regulars, 1 of them new this week; 1 more is in doubt." Out for
- * sure (out, injured reserve, doubtful) is counted; questionable, or missed last game before
- * the report, is "in doubt". Empty if nobody is listed. */
+ * sure (out, injured reserve, doubtful) is counted; questionable, or missed or hurt last game
+ * before the report, is "in doubt". Empty if nobody is listed. */
 export function teamOutLine(b: Board, nick: string): string {
 	const all = [...b.out, ...(b.def_out ?? [])];
 	const out = all.filter((o) => MISSING.includes(o.status));

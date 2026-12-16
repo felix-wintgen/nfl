@@ -420,7 +420,8 @@ REGULAR_BAR = 0.50
 LAST_SEASON_GAMES = 4
 # Out for sure: what the team's count counts, and what can be "new".
 MISSING = ("Out", "Injured reserve", "Doubtful")
-OUT_ORDER = {"Out": 0, "Injured reserve": 1, "Doubtful": 2, "Questionable": 3, "Missed last game": 4}
+OUT_ORDER = {"Out": 0, "Injured reserve": 1, "Doubtful": 2, "Questionable": 3, "Missed last game": 4,
+             "Hurt last game": 5}
 
 
 def snap_shares(con: duckdb.DuckDBPyConnection, snaps_file: Path, roster_file: Path,
@@ -513,11 +514,12 @@ def offense_out(team: str, candidates: Set[str], roster: Dict[str, Dict], injuri
                 s: Dict, snaps: Dict[str, float], last_played: Dict[str, int], last_wk: Optional[int],
                 held: Dict, targets: List[Dict], backs: List[Dict], person: Callable[[str], Dict],
                 last_season: Optional[Dict[Tuple[str, str], float]] = None, pending: bool = False,
-                missed: Optional[Set[Tuple[str, int]]] = None) -> List[Dict]:
+                missed: Optional[Set[Tuple[str, int]]] = None,
+                hurt: Optional[Set[Tuple[str, int]]] = None) -> List[Dict]:
     """The offense's players who are out and mattered: a real share of the targets or carries,
     a QB's dropbacks, a big share of the snaps (blockers), or, without a snap this season, a
     regular for this team last season. On the report, on injured reserve, or before the report
-    missed the last game, as on defense. By impact: the QB first, then usual snap share.
+    missed or got hurt in the last game, as on defense. By impact: the QB first, then usual snap share.
     "New": he played the last game."""
     out = []
     for pid in candidates:
@@ -531,6 +533,8 @@ def offense_out(team: str, candidates: Set[str], roster: Dict[str, Dict], injuri
             status = "Injured reserve"
         elif pending and (pid, last_wk) in (missed or set()):
             status = "Missed last game"
+        elif pending and (pid, last_wk) in (hurt or set()):
+            status = "Hurt last game"
         else:
             continue
         t, b, q = s["targets"].get(pid), s["backs"].get(pid), s["qbs"].get(pid)
@@ -560,9 +564,9 @@ def offense_out(team: str, candidates: Set[str], roster: Dict[str, Dict], injuri
 
 def defense_out(team: str, season: int, regulars: Dict[Tuple[str, str], Dict], defense: Dict[str, Dict],
                 report: Dict[str, Dict], pending: bool, missed: Set[Tuple[str, int]], last_wk: Optional[int],
-                person: Callable[[str], Dict]) -> List[Dict]:
+                person: Callable[[str], Dict], hurt: Optional[Set[Tuple[str, int]]] = None) -> List[Dict]:
     """The defense's regulars who are out (on the report, on injured reserve, or before the report
-    missed the last game), by usual snap share. "New": he played the last game."""
+    missed or got hurt in the last game), by usual snap share. "New": he played the last game."""
     out = []
     for (pid, reg_team), reg in regulars.items():
         r = defense.get(pid)
@@ -575,6 +579,8 @@ def defense_out(team: str, season: int, regulars: Dict[Tuple[str, str], Dict], d
             status = "Injured reserve"
         elif pending and (pid, last_wk) in missed:
             status = "Missed last game"
+        elif pending and (pid, last_wk) in (hurt or set()):
+            status = "Hurt last game"
         else:
             continue
         played_last = reg["season"] == season and reg["week"] == last_wk
@@ -584,6 +590,29 @@ def defense_out(team: str, season: int, regulars: Dict[Tuple[str, str], Dict], d
                     "new": played_last and status in MISSING})
     out.sort(key=lambda i: (-i["snap_share"], OUT_ORDER.get(i["status"], 9), i["id"]))
     return out
+
+
+def hurt_last(con: duckdb.DuckDBPyConnection, pbp_file: Optional[Path], roster_file: Optional[Path],
+              season: int, last_week: Dict[str, Optional[int]]) -> Set[Tuple[str, int]]:
+    """(id, week): hurt in his team's last game and not back. The play-by-play says "CHI-12-D.Bush was
+    injured during the play" and, if he returned, "has returned to the game" (written from 2024 on).
+    Regulars hurt without a return note sat the next game 67% of the time (2024-2025; 65% in 2026),
+    hurt and returned 13%, not hurt 5%. Known from Monday, days before the first practice report."""
+    weeks = sorted({w for w in last_week.values() if w is not None})
+    if not pbp_file or not roster_file or not weeks:
+        return set()
+    who = "([A-Z]{2,3}-[0-9]+)-[^ ]+"
+    rows = _rows(con, f"""
+        WITH p AS (SELECT week, game_id, play_id, "desc" AS d FROM read_parquet('{pbp_file}')
+                   WHERE season = {season} AND week IN ({",".join(map(str, weeks))})),
+        hurt AS (SELECT week, game_id, play_id, unnest(regexp_extract_all(d, '{who} was injured during the play', 1)) AS who FROM p),
+        back AS (SELECT game_id, play_id, unnest(regexp_extract_all(d, '{who} has returned to the game', 1)) AS who FROM p),
+        last_hurt AS (SELECT week, game_id, who, max(play_id) AS play_id FROM hurt GROUP BY ALL)
+        SELECT DISTINCT h.week, r.team, r.gsis_id FROM last_hurt h
+        JOIN read_parquet('{roster_file}') r ON r.week = h.week AND r.team = split_part(h.who, '-', 1)
+             AND TRY_CAST(r.jersey_number AS INTEGER) = split_part(h.who, '-', 2)::INTEGER
+        WHERE NOT EXISTS (SELECT 1 FROM back b WHERE b.game_id = h.game_id AND b.who = h.who AND b.play_id > h.play_id)""")
+    return {(r["gsis_id"], r["week"]) for r in rows if last_week.get(r["team"]) == r["week"]}
 
 
 def load_roster(con: duckdb.DuckDBPyConnection, roster_file: Optional[Path],
@@ -714,7 +743,8 @@ def our_starter(qbs: Dict[str, Dict], last: Optional[str], unavailable: Callable
 def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
           games_file: Path, roster_file: Optional[Path], injuries_file: Optional[Path],
           today: Optional[date] = None, snaps_file: Optional[Path] = None,
-          prev_snaps_file: Optional[Path] = None, depth_file: Optional[Path] = None) -> Optional[Dict]:
+          prev_snaps_file: Optional[Path] = None, depth_file: Optional[Path] = None,
+          pbp_file: Optional[Path] = None) -> Optional[Dict]:
     today = today or datetime.now(timezone.utc).date()
     sched = _rows(con, f"SELECT * FROM read_parquet('{games_file}') WHERE season = {season}")
     open_weeks = [g["week"] for g in sched if g["result"] is None and g["home_score"] is None]
@@ -771,6 +801,7 @@ def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
                 last_week[t] = max((g["week"] for g in sched if g["week"] < wk and t in (g["home_team"], g["away_team"])),
                                    default=None)
     last_qb = {t: game_qb.get((t, wk)) for t, wk in last_week.items()}
+    hurt = hurt_last(con, pbp_file, roster_file, season, last_week)
 
     def was_starter(pid: str, team: str) -> bool:
         """He started the last game he played in, so the job was his before he got hurt."""
@@ -808,6 +839,7 @@ def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
             # Until the final report is in the data: what the board knows instead of a game status.
             "practice": practice(rep.get("practice_status")) if early and rep.get("team") == team else None,
             "missed_last": early and (pid, last_week.get(team)) in missed,
+            "hurt_last": early and (pid, last_week.get(team)) in hurt,
         }
 
     def out_for(pid: str, team: str) -> bool:
@@ -888,11 +920,14 @@ def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
         # injury report or is a regular: inactive without either is a backup not dressed. (The
         # defense's list holds only regulars anyway.)
         missed_off = {(p, w) for p, w in missed if w == lw and ((p, w) in reported or regular(p))}
-        candidates = set(injuries) | {p for p, r in roster.items() if r.get("status") == "RES"} | {p for p, _ in missed_off}
+        # Hurt in the last game: regulars only, like the replay behind the rate.
+        hurt_off = {(p, w) for p, w in hurt if w == lw and regular(p)}
+        candidates = set(injuries) | {p for p, r in roster.items() if r.get("status") == "RES"} \
+            | {p for p, _ in missed_off} | {p for p, _ in hurt_off}
         out = offense_out(team, candidates, roster, injuries, s, snaps, last_played, last_week.get(team),
-                          held, targets, backs, person, off_last_season, team in pending, missed_off)
+                          held, targets, backs, person, off_last_season, team in pending, missed_off, hurt_off)
         def_out = defense_out(team, season, regulars, defense, def_report, team in pending, missed,
-                              last_week.get(team), person)
+                              last_week.get(team), person, hurt)
 
         return {
             "team": team, "record": rec, "ppg": round(pts, 1), "ppg_rank": ppg_rank.get(team),
