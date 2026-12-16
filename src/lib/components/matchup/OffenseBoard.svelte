@@ -10,7 +10,7 @@
 		targetLine,
 		teamLine
 	} from '#lib/broadcast.ts';
-	import { reportNote, type Board } from '#lib/matchups.ts';
+	import type { Board } from '#lib/matchups.ts';
 	import type { Team } from '#lib/meta.ts';
 	import Tag from './Tag.svelte';
 
@@ -19,9 +19,8 @@
 		board,
 		team,
 		opponent,
-		season,
-		asOf
-	}: { board: Board; team: Team; opponent: Team; season: number; asOf?: string | null } = $props();
+		season
+	}: { board: Board; team: Team; opponent: Team; season: number } = $props();
 
 	// Worded once per page load: a reload may phrase things differently, the facts stay put.
 	const lines = $derived({
@@ -133,12 +132,6 @@
 		</div>
 	{/each}
 
-	{#if board.report_pending}
-		<p class="pending muted">
-			{reportNote(asOf)} Tags show last game and this week's practice.
-		</p>
-	{/if}
-
 	<p class="links screen-only">
 		Dig deeper: <a href={scout('/dc', team.abbr)}>{team.nick} offense in the DC helper</a> ·
 		<a href={scout('/oc', opponent.abbr)}>{opponent.nick} defense in the OC helper</a>
@@ -213,10 +206,6 @@
 		font-size: 0.78rem;
 		color: var(--muted);
 		font-variant-numeric: tabular-nums;
-	}
-	.pending {
-		margin: 0.75rem 0 0;
-		font-size: 0.8rem;
 	}
 	.links {
 		margin: 1rem 0 0;

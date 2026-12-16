@@ -176,7 +176,7 @@ export interface Matchups {
 	games: Game[];
 }
 
-/** For a board whose final injury report isn't in the data: missing, never healthy. */
+/** For a game whose final injury report isn't in the data: missing, never healthy. Shown once per game. */
 export function reportNote(asOf: string | null | undefined): string {
 	if (!asOf) return 'No injury data in this build: game statuses unknown.';
 	const when = new Date(asOf).toLocaleString(undefined, {
@@ -186,7 +186,7 @@ export function reportNote(asOf: string | null | undefined): string {
 		hour: 'numeric',
 		minute: '2-digit'
 	});
-	return `Final injury report not in the data yet (injury data as of ${when}).`;
+	return `Final injury report not in the data yet (injury data as of ${when}): instead of game statuses, tags show last game, this week's practice and who got hurt.`;
 }
 
 let cached: Promise<Matchups | null> | null = null;

@@ -11,6 +11,7 @@
 		kickoff,
 		loadMatchups,
 		nextGame,
+		reportNote,
 		type Game,
 		type Matchups
 	} from '#lib/matchups.ts';
@@ -192,41 +193,23 @@
 		</header>
 
 		<div class="boards">
-			<OffenseBoard
-				board={game.boards.away}
-				team={away}
-				opponent={home}
-				season={data.season}
-				asOf={data.injuries_as_of}
-			/>
-			<OffenseBoard
-				board={game.boards.home}
-				team={home}
-				opponent={away}
-				season={data.season}
-				asOf={data.injuries_as_of}
-			/>
+			<OffenseBoard board={game.boards.away} team={away} opponent={home} season={data.season} />
+			<OffenseBoard board={game.boards.home} team={home} opponent={away} season={data.season} />
 		</div>
 
 		<div class="boards outs">
-			<TeamOut
-				board={game.boards.away}
-				team={away}
-				season={data.season}
-				asOf={data.injuries_as_of}
-			/>
-			<TeamOut
-				board={game.boards.home}
-				team={home}
-				season={data.season}
-				asOf={data.injuries_as_of}
-			/>
+			<TeamOut board={game.boards.away} team={away} season={data.season} />
+			<TeamOut board={game.boards.home} team={home} season={data.season} />
 		</div>
-		<!-- nflverse's roster has no PFR id for linemen, so their snaps don't join; and a player hurt in the
-		     last game shows only once nflverse has him out or on IR (its roster can lag a move by days).
-		     Say so rather than look healthy. -->
+		<!-- The one injury note per game. Both teams play the same day, so their reports are pending
+		     together. nflverse's roster has no PFR id for linemen, so their snaps don't join; and a player
+		     hurt in the last game shows only once nflverse has him out or on IR (its roster can lag a move
+		     by days). Say so rather than look healthy. -->
 		<p class="fine muted">
-			Offensive linemen aren't covered. Players hurt in the last game may be missing until nflverse
+			{#if game.boards.away.report_pending || game.boards.home.report_pending}
+				{reportNote(data.injuries_as_of)}
+			{/if}
+			Offensive linemen aren't covered, and players hurt in the last game may be missing until nflverse
 			lists them as out or on injured reserve.
 		</p>
 

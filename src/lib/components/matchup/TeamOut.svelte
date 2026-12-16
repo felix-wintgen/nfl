@@ -1,18 +1,13 @@
 <script lang="ts">
 	import { defOutLine, outLine, statusKey, teamOutLine } from '#lib/broadcast.ts';
-	import { reportNote, type Board } from '#lib/matchups.ts';
+	import type { Board } from '#lib/matchups.ts';
 	import type { Team } from '#lib/meta.ts';
 	import Tag from './Tag.svelte';
 
 	// Who's out for one team, defense and offense together: viewers think in teams, not
 	// possessions, so a banged-up team's story sits in one place under its own color.
 	// Defense first: the offense's absences partly show on the boards already, the defense's nowhere else.
-	let {
-		board,
-		team,
-		season,
-		asOf
-	}: { board: Board; team: Team; season: number; asOf?: string | null } = $props();
+	let { board, team, season }: { board: Board; team: Team; season: number } = $props();
 
 	const defense = $derived(board.def_out ?? []);
 	const line = $derived(teamOutLine(board, team.nick));
@@ -56,10 +51,6 @@
 	{#if !board.out.length && !defense.length}
 		<p class="muted">No regulars on the injury report or injured reserve.</p>
 	{/if}
-
-	{#if board.report_pending}
-		<p class="pending muted">{reportNote(asOf)}</p>
-	{/if}
 </section>
 
 <style>
@@ -102,9 +93,5 @@
 		flex-wrap: wrap;
 		gap: 0.3rem 0.4rem;
 		align-items: baseline;
-	}
-	.pending {
-		margin: 0.75rem 0 0;
-		font-size: 0.8rem;
 	}
 </style>
