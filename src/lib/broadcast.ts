@@ -96,7 +96,7 @@ export const statusKey = (status: string) =>
 
 /**
  * Health tags next to a name: questionable or doubtful (players ruled out are under
- * "Who's out"), and before the final report, last game and practice.
+ * "Who's out"), and before the final report, last game (missed or hurt) and practice.
  */
 export function healthTags(p: Person): { key: string; tone?: 'warn' }[] {
 	const out: { key: string; tone?: 'warn' }[] = [];

@@ -10,8 +10,8 @@ on:
   schedule:
     # Every six hours, off the hour. GitHub starts scheduled runs hours late (the 08:50
     # run 12 to 17 hours late in December 2026), so one run a day could land before the
-    # morning's injury update and miss a Thursday game; four keep the board within
-    # about six hours of nflverse, whatever the delay.
+    # morning's injury update and miss a Thursday game; four should keep the board within
+    # about six hours of nflverse (GitHub ran only one a day at first: see the build log).
     - cron: '50 2,8,14,20 * * *'
   workflow_dispatch:
 
