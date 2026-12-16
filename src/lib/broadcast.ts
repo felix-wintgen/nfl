@@ -75,15 +75,16 @@ export const ABOUT: Record<string, string> = {
 	doubtful: "On this week's injury report as doubtful: unlikely to play.",
 	out: 'Ruled out for this game.',
 	injured_reserve: 'On injured reserve: out for at least several weeks.',
-	// Shown only until the final injury report is in the data; rates from 2022–2025 (last practice day of the week).
+	// Shown only until the final injury report is in the data. Rates from 2022–2025 on the week's last
+	// practice, which the live board only gets with the report: midweek practice isn't measured yet.
 	missed_last:
-		"Ruled out or inactive for his team's last game; this week's final injury report isn't in our data yet. Such players sat again 52% of the time: 98% when still not practicing, 3% when practicing fully.",
+		"Ruled out or inactive for his team's last game; this week's final injury report isn't in our data yet. Such players sat again 52% of the time: 98% when still not practicing at the end of the week, 3% when practicing fully by then.",
 	// Regulars, 2024–2025: the play-by-play's return notes start in 2024.
 	hurt_last:
 		"Hurt during his team's last game and didn't return; this week's final injury report isn't in our data yet. Such players sat 67% of the time.",
-	dnp: "Didn't practice this week; the final injury report isn't in our data yet. Such players sat 75% of the time, 98% if they also missed the last game.",
+	dnp: "Didn't practice this week; the final injury report isn't in our data yet. Players still not practicing at the end of the week sat 75% of the time, 98% if they also missed the last game.",
 	limited:
-		"Limited in practice this week; the final injury report isn't in our data yet. Such players sat 25% of the time."
+		"Limited in practice this week; the final injury report isn't in our data yet. Players still limited at the end of the week sat 25% of the time."
 };
 
 /** "Injured reserve" → "injured_reserve", the key for LABELS and ABOUT. */

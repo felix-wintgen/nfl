@@ -15,6 +15,7 @@ from matchup import (
     defense_regulars,
     GAME_STATE_AIR_YARDS,
     hurt_last,
+    injury_notes,
     implied_scores,
     load_reports,
     offense_out,
@@ -148,6 +149,17 @@ WEEK_14 = {"CHI": SUN, "MIA": SUN, "CIN": SUN, "BUF": SUN, "PIT": MON, "JAX": MO
 ])
 def test_final_report_is_in_the_data_or_pending(with_status, pending):
     assert pending_teams(WEEK_14, with_status) == pending
+
+
+def test_opponents_are_pending_together():
+    """The page shows one injury note per game: that holds only while both teams of a game are
+    always pending together, which deciding by game day guarantees."""
+    from itertools import combinations
+    games = [("CHI", "MIA"), ("CIN", "BUF"), ("PIT", "JAX")]
+    for n in range(len(WEEK_14) + 1):
+        for with_status in combinations(WEEK_14, n):
+            pending = pending_teams(WEEK_14, set(with_status))
+            assert all((a in pending) == (b in pending) for a, b in games), with_status
 
 
 def injury_file(tmp_path, rows):
@@ -347,6 +359,7 @@ def test_hurt_last_reads_the_play_by_play(tmp_path):
         (14, "g14", 50, "Run for 3 (48-D.Jackson). CHI-48-D.Jackson was injured during the play."),
         (14, "g14", 60, "** Injury Update: CHI-48-D.Jackson has returned to the game."),
         (14, "g14", 70, "Pass deep left. MIA-89-W.Kacmarek was injured during the play."),
+        (14, "g14", 80, "Pass to 14-A.St. Brown for 9 yards. DET-14-A.St. Brown was injured during the play."),
         (13, "g13", 10, "Run. CHI-55-X.Old was injured during the play."),
     ]
     con.execute("CREATE TABLE p (season INTEGER, week INTEGER, game_id VARCHAR, play_id INTEGER, \"desc\" VARCHAR)")
@@ -354,11 +367,14 @@ def test_hurt_last_reads_the_play_by_play(tmp_path):
     con.execute(f"COPY p TO '{tmp_path}/pbp.parquet' (FORMAT parquet)")
     con.execute("""CREATE TABLE r AS SELECT * FROM (VALUES
         (14, 'CHI', 12.0, 'bush'), (14, 'CHI', 21.0, 'lewis'), (14, 'CHI', 48.0, 'jackson'),
-        (14, 'MIA', 89.0, 'kacmarek'), (13, 'CHI', 55.0, 'old')) t(week, team, jersey_number, gsis_id)""")
+        (14, 'MIA', 89.0, 'kacmarek'), (14, 'DET', 14.0, 'stbrown'), (13, 'CHI', 55.0, 'old')) t(week, team, jersey_number, gsis_id)""")
     con.execute(f"COPY r TO '{tmp_path}/roster.parquet' (FORMAT parquet)")
-    got = hurt_last(con, tmp_path / "pbp.parquet", tmp_path / "roster.parquet", 2026, {"CHI": 14, "MIA": 14})
+    got = hurt_last(con, tmp_path / "pbp.parquet", tmp_path / "roster.parquet", 2026, {"CHI": 14, "MIA": 14, "DET": 14})
     # Bush: no return. Lewis: returned, then hurt again. Jackson: returned. Old: week 13 isn't Chicago's last game.
-    assert got == {("bush", 14), ("lewis", 14), ("kacmarek", 14)}
+    # St. Brown: a name with a space.
+    assert got == {("bush", 14), ("lewis", 14), ("kacmarek", 14), ("stbrown", 14)}
+    # Every note found is parsed: the health record would show a gap.
+    assert injury_notes(con, tmp_path / "pbp.parquet", 2026, 14) == {"found": 6, "parsed": 6}
     assert hurt_last(con, None, tmp_path / "roster.parquet", 2026, {"CHI": 14}) == set()
 
 

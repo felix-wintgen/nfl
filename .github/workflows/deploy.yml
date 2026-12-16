@@ -12,7 +12,11 @@ on:
     # run 12 to 17 hours late in December 2026), so one run a day could land before the
     # morning's injury update and miss a Thursday game; four should keep the board within
     # about six hours of nflverse (GitHub ran only one a day at first: see the build log).
-    - cron: '50 2,8,14,20 * * *'
+    # One line per slot, so the build log's schedule column names the slot that ran.
+    - cron: '50 2 * * *'
+    - cron: '50 8 * * *'
+    - cron: '50 14 * * *'
+    - cron: '50 20 * * *'
   workflow_dispatch:
 
 permissions:

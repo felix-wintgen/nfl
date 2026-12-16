@@ -44,7 +44,7 @@ pipeline/.venv/bin/python pipeline/replay/compare.py pipeline/replay/out/before_
 
 ## Deployment
 
-[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) rebuilds the data and deploys the site to GitHub Pages on every push to `main`, every six hours, and on demand (Actions → Build and deploy → Run workflow). If the pipeline's sanity checks fail, nothing is deployed and the previous site stays up.
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) rebuilds the data and deploys the site to GitHub Pages on every push to `main`, on four daily cron slots (GitHub has run about one a day), and on demand (Actions → Build and deploy → Run workflow). If the pipeline's sanity checks fail, nothing is deployed and the previous site stays up.
 
 Every deployed build adds a line to the build log on the live site, one file per season: https://felix-wintgen.github.io/nfl/data/build_log_2026.tsv (when and why it ran, and what nflverse had). The copy in `static/data/` only has your local builds. Every run, failed ones too, is in the Actions history.
 

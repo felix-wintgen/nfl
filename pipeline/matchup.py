@@ -403,9 +403,10 @@ def sidelined(missed_last: bool, team_reported: bool, practice_now: Optional[str
     game and didn't practice. This week's practice decides once his team's report is in the data
     (not listed counts as practicing); until then last week's carries over, so a player stays off
     from one week into the next instead of flickering back for the days before practice.
-    Regulars who missed the last game: sat 97% when this week's practice was "did not
-    participate", 49% limited, 5% full; 56% on last week's alone (2022-2025). The board trades
-    that early-week precision for stability; the final report decides 24 hours out."""
+    Regulars who missed the last game sat 56% on last week's practice alone, and 97% when still
+    not practicing at the end of this week (49% limited, 5% full; 2022-2025). The live board never
+    sees that end-of-week status before the report; on Wednesday's or Thursday's it's unmeasured.
+    Early-week precision is traded for stability; the final report decides 24 hours out."""
     if not missed_last:
         return False
     return practice(practice_now if team_reported else practice_last) == "dnp"
@@ -618,6 +619,23 @@ def defense_out(team: str, season: int, regulars: Dict[Tuple[str, str], Dict], d
     return out
 
 
+# "CHI-12-D.Bush", "DET-14-A.St. Brown": team-jersey, then a name of one or two words.
+INJURY_NOTE_WHO = r"([A-Z]{2,3}-[0-9]+)-\S+(?: \S+)?"
+INJURY_NOTE = "was injured during the play"
+
+
+def injury_notes(con: duckdb.DuckDBPyConnection, pbp_file: Optional[Path], season: int, week: int) -> Dict[str, int]:
+    """Injury notes in a week's play-by-play: found by the phrase, and parsed by hurt_last's pattern.
+    None found in a played week means nflverse changed the text; fewer parsed, that names are missed."""
+    if not pbp_file:
+        return {"found": 0, "parsed": 0}
+    r = con.execute(f"""
+        SELECT coalesce(sum(len(string_split("desc", '{INJURY_NOTE}')) - 1), 0),
+               coalesce(sum(len(regexp_extract_all("desc", '{INJURY_NOTE_WHO} {INJURY_NOTE}', 1))), 0)
+        FROM read_parquet('{pbp_file}') WHERE season = {season} AND week = {week}""").fetchone()
+    return {"found": int(r[0]), "parsed": int(r[1])}
+
+
 def hurt_last(con: duckdb.DuckDBPyConnection, pbp_file: Optional[Path], roster_file: Optional[Path],
               season: int, last_week: Dict[str, Optional[int]]) -> Set[Tuple[str, int]]:
     """(id, week): hurt in his team's last game and not back. The play-by-play says "CHI-12-D.Bush was
@@ -627,11 +645,11 @@ def hurt_last(con: duckdb.DuckDBPyConnection, pbp_file: Optional[Path], roster_f
     weeks = sorted({w for w in last_week.values() if w is not None})
     if not pbp_file or not roster_file or not weeks:
         return set()
-    who = "([A-Z]{2,3}-[0-9]+)-[^ ]+"
+    who = INJURY_NOTE_WHO
     rows = _rows(con, f"""
         WITH p AS (SELECT week, game_id, play_id, "desc" AS d FROM read_parquet('{pbp_file}')
                    WHERE season = {season} AND week IN ({",".join(map(str, weeks))})),
-        hurt AS (SELECT week, game_id, play_id, unnest(regexp_extract_all(d, '{who} was injured during the play', 1)) AS who FROM p),
+        hurt AS (SELECT week, game_id, play_id, unnest(regexp_extract_all(d, '{who} {INJURY_NOTE}', 1)) AS who FROM p),
         back AS (SELECT game_id, play_id, unnest(regexp_extract_all(d, '{who} has returned to the game', 1)) AS who FROM p),
         last_hurt AS (SELECT week, game_id, who, max(play_id) AS play_id FROM hurt GROUP BY ALL)
         SELECT DISTINCT h.week, r.team, r.gsis_id FROM last_hurt h

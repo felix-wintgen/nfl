@@ -25,6 +25,7 @@ import email.utils
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -51,7 +52,22 @@ MIN_FULL_SEASON_PLAYS = 30000
 # The site keeps no state, so each build carries the log over from the live site.
 # Add columns only at the end, so older rows still line up.
 LOG_COLUMNS = ("built_at", "trigger", "schedule", "commit", "run", "week", "injuries_as_of",
-               "missing", "no_injury_report", "plays_lagging")
+               "missing", "no_injury_report", "plays_lagging", "injury_notes_found", "injury_notes_parsed")
+
+
+def urlopen_retry(url: str, timeout: int, tries: int = 3, wait: float = 10.0):
+    """urlopen with retries for what's usually a hiccup (5xx, timeout, reset); a 404 or other
+    4xx raises at once. GitHub's downloads time out now and then (a 504, Dec 2026)."""
+    for attempt in range(tries):
+        try:
+            return urllib.request.urlopen(url, timeout=timeout)
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or attempt == tries - 1:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if attempt == tries - 1:
+                raise
+        time.sleep(wait * (attempt + 1))
 
 
 def download(tag: str, name: str, refresh: bool) -> Optional[Path]:
@@ -62,7 +78,7 @@ def download(tag: str, name: str, refresh: bool) -> Optional[Path]:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".part")
     try:
-        with urllib.request.urlopen(f"{RELEASES}/{tag}/{name}", timeout=120) as resp:
+        with urlopen_retry(f"{RELEASES}/{tag}/{name}", timeout=120) as resp:
             tmp.write_bytes(resp.read())
             modified = resp.headers.get("Last-Modified")
     except urllib.error.HTTPError as e:
@@ -314,13 +330,14 @@ def build_matchups(con: duckdb.DuckDBPyConnection, season: int, refresh: bool) -
         else:
             print(f"  matchups: {season} week {res['week']}, {len(res['games'])} games"
                   f"{'' if injuries else ', no injury file'}")
-    health = data_health(con, season, games, injuries, files, res)
+    health = data_health(con, season, games, injuries, files, res,
+                         download("pbp", f"play_by_play_{season}.parquet", False))
     print(f"  health: {json.dumps(health)}")
     return health
 
 
 def data_health(con: duckdb.DuckDBPyConnection, season: int, games: Path, injuries: Optional[Path],
-                files: Dict[str, Optional[Path]], res: Optional[Dict]) -> Dict:
+                files: Dict[str, Optional[Path]], res: Optional[Dict], pbp: Optional[Path] = None) -> Dict:
     """Where nflverse was late or incomplete for this build. Logged only: nothing here
     changes the boards, it's the record for deciding whether a gap needs handling."""
     plays = OUT / f"plays_{season}.parquet"
@@ -366,6 +383,11 @@ def data_health(con: duckdb.DuckDBPyConnection, season: int, games: Path, injuri
             "qb_outvoted": sum(bool(b["qb"] and (b["qb"].get("alt") or {}).get("why") == "recent") for b in boards),
             "qb_none": sum(b["qb"] is None for b in boards),
         })
+        # "Hurt last game" reads free text: the last played week's notes, found vs parsed.
+        played = con.execute(f"SELECT max(week) FROM read_parquet('{pbp}') WHERE season = {season} AND week < {res['week']}"
+                             ).fetchone()[0] if pbp else None
+        if played:
+            health["injury_notes"] = {"week": played, **matchup.injury_notes(con, pbp, season, played)}
     return health
 
 
@@ -373,7 +395,7 @@ def fetch_log(url: str) -> Optional[str]:
     """A build log from the live site; None if it has none yet. Any other failure raises: the
     build stops and the live log stays, rather than deploying one with its history lost."""
     try:
-        with urllib.request.urlopen(url, timeout=30) as resp:
+        with urlopen_retry(url, timeout=30) as resp:
             return resp.read().decode()
     except urllib.error.HTTPError as e:
         if e.code == 404:
@@ -389,7 +411,7 @@ def log_row(health: Dict, built_at: str, env: Dict[str, str]) -> List[str]:
     values = {
         "built_at": built_at,
         "trigger": health.get("trigger", "local"),
-        "schedule": schedule,  # the cron line; GitHub doesn't say which of its slots this run was
+        "schedule": schedule,  # the cron line, one per slot: which slot this run was
         "commit": env.get("GITHUB_SHA", "")[:7],
         "run": env.get("GITHUB_RUN_ID", ""),
         "week": health.get("week", ""),
@@ -397,14 +419,18 @@ def log_row(health: Dict, built_at: str, env: Dict[str, str]) -> List[str]:
         "missing": ",".join(health.get("missing", [])),
         "no_injury_report": len(health.get("no_injury_report", [])),
         "plays_lagging": len(health.get("plays_lagging", [])),
+        "injury_notes_found": (health.get("injury_notes") or {}).get("found", ""),
+        "injury_notes_parsed": (health.get("injury_notes") or {}).get("parsed", ""),
     }
     return [str(values[c]).replace("\t", " ") for c in LOG_COLUMNS]
 
 
 def append_log(previous: Optional[str], row: List[str]) -> str:
-    """The log with this build's line added; a new log starts with the header."""
-    text = previous.rstrip("\n") + "\n" if previous else "\t".join(LOG_COLUMNS) + "\n"
-    return text + "\t".join(row) + "\n"
+    """The log with this build's line added; a new log starts with the header. New columns go at
+    the end, so a log with an older header gets the current one and its old rows just end early."""
+    header = "\t".join(LOG_COLUMNS)
+    lines = previous.rstrip("\n").split("\n") if previous else [header]
+    return "\n".join([header, *lines[1:], "\t".join(row)]) + "\n"
 
 
 def write_logs(season: int, health: Dict, built_at: str, env: Dict[str, str]) -> None:
