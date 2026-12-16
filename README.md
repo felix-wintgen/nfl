@@ -15,7 +15,7 @@ npm run dev
 
 ## Data pipeline
 
-`pipeline/build.py` downloads nflverse's play-by-play, NGS participation and FTN charting, plus schedules, rosters, injury reports, snap counts and depth charts for Game day, and caches them in `pipeline/.cache`. It writes `static/data/plays_{season}.parquet` and `fourth_{season}.parquet` (every 4th down, for go-for-it rates) per season, plus `teams.json`, `games.json`, `matchups.json` and `manifest.json`. When a board looks off, look first at the data-health record in `manifest.json`; `build_log_{season}.tsv` has one line per deployed build, and `injury_history_{season}.parquet` what each build knew about injuries and rosters, for measuring midweek practice ([DESIGN.md](DESIGN.md#architecture)). `pipeline/replay/injury_rates.py` recomputes every injury rate the board quotes.
+`pipeline/build.py` downloads nflverse's play-by-play, NGS participation and FTN charting, plus schedules, rosters, injury reports, snap counts and depth charts for Game day, and caches them in `pipeline/.cache`. It writes `static/data/plays_{season}.parquet` and `fourth_{season}.parquet` (every 4th down, for go-for-it rates) per season, plus `teams.json`, `games.json`, `matchups.json` and `manifest.json`. When a board looks off, look first at the data-health record in `manifest.json`; `build_log_{season}.tsv` has one line per deployed build, and `injury_history_{season}.parquet` what each build knew about injuries and rosters, for measuring midweek practice ([DESIGN.md](DESIGN.md#architecture)).
 
 The derived columns (personnel grouping, defensive package, distance bucket, field zone …) are DuckDB macros in `pipeline/derive.py`. The pipeline's tests are in `pipeline/tests/` (`npm run data:test`); the app's are run with `npm test`, its types and Svelte checks with `npm run check`.
 
@@ -36,11 +36,11 @@ pipeline/.venv/bin/python pipeline/replay/board_replay.py pipeline/replay/out/af
 pipeline/.venv/bin/python pipeline/replay/compare.py pipeline/replay/out/before_full.json pipeline/replay/out/after_full.json
 ```
 
-`board_replay.py` replays every week's board (midweek and after the final report) and prints how often the QB was right; `compare.py` says whether two replays are identical, or which board fields changed. For nflverse's listed QB as it stood at the time, clone [nfldata](https://github.com/nflverse/nfldata) (a few GB), run `qb_listing.py` on it and pass `--listing`. `tells_game_day.py` checks the DC helper's tells on its default view (last season plus this one), with the constants from `src/lib/tells.ts`.
+`board_replay.py` replays every week's board (midweek and after the final report) and prints how often the QB was right; its midweek board still sees the week's last practice and final roster; `compare.py` says whether two replays are identical, or which board fields changed. For nflverse's listed QB as it stood at the time, clone [nfldata](https://github.com/nflverse/nfldata) (a few GB), run `qb_listing.py` on it and pass `--listing`. `injury_rates.py` recomputes every injury rate the board quotes, each with what a build knew when. `tells_game_day.py` checks the DC helper's tells on its default view (last season plus this one), with the constants from `src/lib/tells.ts`.
 
 ## Game day
 
-`/matchup` is a spotting board for the coming week. Per game: the line, implied score and win chance, and records; for each offense, the starting QB, four targets, the backfield and role labels; below them, who's out for each team. `pipeline/matchup.py` builds `matchups.json`, `src/lib/broadcast.ts` words it. There's no board before the season opener. The rules and the replays behind them: [DESIGN.md](DESIGN.md#game-day).
+`/matchup` is a spotting board for the coming week. Per game: the line, implied score and win chance, and records; for each offense, the starting QB, four targets, the backfield and role labels; below them, who's out for each team. `pipeline/matchup.py` builds `matchups.json`, `src/lib/broadcast.ts` words it. There's no board before the season opener. The rules and the measurements behind them: [DESIGN.md](DESIGN.md#game-day).
 
 ## Deployment
 

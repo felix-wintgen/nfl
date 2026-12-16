@@ -1,7 +1,9 @@
 """Replay the game-day board week by week, as the 08:50 UTC build would have seen it.
 
 For each regular-season and playoff week: a midweek board (4 days before the week's first game,
-this week's game statuses blanked) and a board after the final report (each game's day). Scores
+this week's game statuses blanked) and a board after the final report (each game's day). The
+midweek board still knows more than a live one: the week's last practice status and its final roster
+(nflverse keeps no earlier ones), so it can't judge rules that read midweek practice. Scores
 from the replayed week on are blanked; nflverse's listed QB is taken as it stood at build time
 (from qb_listing.py), or left out without --listing. Run from the repo root after `npm run data`:
 
