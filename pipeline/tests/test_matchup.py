@@ -25,6 +25,7 @@ from matchup import (
     practice,
     record,
     pending_teams,
+    sidelined,
     replay,
     unavailable,
     usage,
@@ -286,6 +287,27 @@ def test_defense_out_statuses_new_and_order():
     # After the report, "missed last game" no longer stands in for a status; a traded-in
     # defender is never Detroit's regular on Atlanta's snaps.
     assert [o["id"] for o in defense_out(pending=False, **kw)] == ["ir", "out", "hurt_last"]
+
+
+DNP, LTD, FULL = "Did Not Participate In Practice", "Limited Participation in Practice", "Full Participation in Practice"
+
+
+@pytest.mark.parametrize("missed, reported, now, last, off", [
+    # Loveland, Monday: missed the last game, sat out practice at the end of last week, no report yet.
+    (True, False, None, DNP, True),
+    # His team's report is in: this week decides.
+    (True, True, DNP, DNP, True),
+    (True, True, LTD, DNP, False),   # back, with the "Limited in practice" tag
+    (True, True, FULL, DNP, False),
+    (True, True, None, DNP, False),  # not listed on a report that's in: he practiced
+    # Data gaps never take a player off: no practice known, last week or this.
+    (True, False, None, None, False),
+    (True, False, None, LTD, False),
+    # Didn't miss the last game: practice alone doesn't take him off.
+    (False, True, DNP, DNP, False),
+])
+def test_sidelined_weights_toward_last_week_until_this_weeks_practice(missed, reported, now, last, off):
+    assert sidelined(missed, reported, now, last) is off
 
 
 def test_hurt_last_game_until_the_final_report():

@@ -74,6 +74,7 @@ The numbers rebuild each source as an 08:50 UTC build would have seen it: the li
 
 - **Four targets** by share of the targets in the games they were active for, once they have 2 games and 8 targets; by count before that. The game's target leader is on the board 92.0% of the time (89.8% by count).
 - **Backs** by carries (sorting by share gained 0.4 points). Two show, a third only with a label. The backfield is a workhorse, a lead back, or a committee when the top back has under half the carries.
+- **Sidelined before the report:** a player who missed the last game and didn't practice leaves the targets and backs (not the QB) and shows only in Who's out; regulars like that sat 97% of the time. This week's practice decides once his team's report is in the data (limited or full brings him back with the tag); until then last week's carries over. On last week's alone they sat only 56% (2022–2025): we trade early-week precision for a board that doesn't flicker, since what matters is the day before the game. A missing report never takes anyone off.
 - **One go-to guy per team:** a second receiver with the label steps down for the bigger share.
 - **"New:"** (golden fill) marks a label earned since last week; "New starter" and "Back from injury" mark a QB change.
 

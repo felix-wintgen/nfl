@@ -397,6 +397,32 @@ def practice(status: Optional[str]) -> Optional[str]:
     return "dnp" if status.startswith("Did Not") else "limited" if status.startswith("Limited") else None
 
 
+def sidelined(missed_last: bool, team_reported: bool, practice_now: Optional[str],
+              practice_last: Optional[str]) -> bool:
+    """Before the final report: off the targets and backs (still in Who's out) if he missed the last
+    game and didn't practice. This week's practice decides once his team's report is in the data
+    (not listed counts as practicing); until then last week's carries over, so a player stays off
+    from one week into the next instead of flickering back for the days before practice.
+    Regulars who missed the last game: sat 97% when this week's practice was "did not
+    participate", 49% limited, 5% full; 56% on last week's alone (2022-2025). The board trades
+    that early-week precision for stability; the final report decides 24 hours out."""
+    if not missed_last:
+        return False
+    return practice(practice_now if team_reported else practice_last) == "dnp"
+
+
+def load_practice(con: duckdb.DuckDBPyConnection, injuries_file: Optional[Path], week: int,
+                  last_weeks: Set[int]) -> Tuple[Set[str], Dict[Tuple[str, int], str]]:
+    """Teams with this week's report in the data, and practice status by (id, week) for the weeks given."""
+    if not injuries_file:
+        return set(), {}
+    teams = {r["team"] for r in _rows(con, f"SELECT DISTINCT team FROM read_parquet('{injuries_file}') WHERE week = {week}")}
+    last = {} if not last_weeks else {(r["gsis_id"], r["week"]): r["practice_status"] for r in _rows(con, f"""
+        SELECT gsis_id, week, practice_status FROM read_parquet('{injuries_file}')
+        WHERE week IN ({",".join(map(str, sorted(last_weeks)))}) AND practice_status IS NOT NULL""")}
+    return teams, last
+
+
 # ---------------------------------------------------------------------------
 
 OUT_STATUSES = ("Out", "Doubtful")
@@ -802,6 +828,14 @@ def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
                                    default=None)
     last_qb = {t: game_qb.get((t, wk)) for t, wk in last_week.items()}
     hurt = hurt_last(con, pbp_file, roster_file, season, last_week)
+    practiced, last_practice = load_practice(con, injuries_file, week, {w for w in last_week.values() if w})
+
+    def off_board(pid: str, team: str) -> bool:
+        """Out, or sidelined before the final report (see sidelined)."""
+        lw = last_week.get(team)
+        return out_for(pid, team) or (team in pending and sidelined(
+            (pid, lw) in missed, team in practiced, (listed.get(pid) or {}).get("practice_status"),
+            last_practice.get((pid, lw))))
 
     def was_starter(pid: str, team: str) -> bool:
         """He started the last game he played in, so the job was his before he got hurt."""
@@ -885,7 +919,7 @@ def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
         targets = []
         for pid in sorted(s["targets"], key=lambda p: (*by_share(s["targets"][p]), p)):
             st = s["targets"][pid]
-            if out_for(pid, team) or positions.get(pid) not in ("WR", "TE", "RB", "FB"):
+            if off_board(pid, team) or positions.get(pid) not in ("WR", "TE", "RB", "FB"):
                 continue
             now, new = labels(team, "targets", pid)
             extra = ["on_the_rise"] if on_the_rise(st) and "go_to" not in now else []
@@ -900,7 +934,7 @@ def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
 
         backs = []
         for pid in sorted(s["backs"], key=lambda p: (-s["backs"][p]["carries"], p)):
-            if out_for(pid, team):
+            if off_board(pid, team):
                 continue
             now, new = labels(team, "backs", pid)
             backs.append({**person(pid), "stats": s["backs"][pid], "labels": now, "new": new})
