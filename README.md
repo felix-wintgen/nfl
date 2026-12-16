@@ -15,7 +15,7 @@ npm run dev
 
 ## Data pipeline
 
-`pipeline/build.py` downloads nflverse's play-by-play, NGS participation and FTN charting, plus schedules, rosters, injury reports, snap counts and depth charts for Game day, and caches them in `pipeline/.cache`. It writes `static/data/plays_{season}.parquet` and `fourth_{season}.parquet` (every 4th down, for go-for-it rates) per season, plus `teams.json`, `games.json`, `matchups.json` and `manifest.json`. When a board looks off, look first at the data-health record in `manifest.json`; `build_log_{season}.tsv` has one line per deployed build ([DESIGN.md](DESIGN.md#architecture)).
+`pipeline/build.py` downloads nflverse's play-by-play, NGS participation and FTN charting, plus schedules, rosters, injury reports, snap counts and depth charts for Game day, and caches them in `pipeline/.cache`. It writes `static/data/plays_{season}.parquet` and `fourth_{season}.parquet` (every 4th down, for go-for-it rates) per season, plus `teams.json`, `games.json`, `matchups.json` and `manifest.json`. When a board looks off, look first at the data-health record in `manifest.json`; `build_log_{season}.tsv` has one line per deployed build, and `injury_history_{season}.parquet` what each build knew about injuries and rosters, for measuring midweek practice ([DESIGN.md](DESIGN.md#architecture)). `pipeline/replay/injury_rates.py` recomputes every injury rate the board quotes.
 
 The derived columns (personnel grouping, defensive package, distance bucket, field zone …) are DuckDB macros in `pipeline/derive.py`. The pipeline's tests are in `pipeline/tests/` (`npm run data:test`); the app's are run with `npm test`, its types and Svelte checks with `npm run check`.
 

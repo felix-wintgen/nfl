@@ -89,3 +89,35 @@ def test_an_unreachable_log_stops_the_build_rather_than_losing_history(monkeypat
     monkeypatch.setattr(build.urllib.request, "urlopen", failing(503))
     with pytest.raises(urllib.error.HTTPError):
         fetch_log("https://example.test/data/build_log_2026.tsv")
+
+
+def history_files(tmp_path, injuries, roster):
+    import duckdb
+    con = duckdb.connect()
+    con.execute("""CREATE TABLE i (season INTEGER, week INTEGER, team VARCHAR, gsis_id VARCHAR, full_name VARCHAR,
+        position VARCHAR, practice_status VARCHAR, report_status VARCHAR, report_primary_injury VARCHAR,
+        practice_primary_injury VARCHAR)""")
+    if injuries:
+        con.executemany("INSERT INTO i VALUES (2026, 15, 'CHI', ?, ?, 'TE', ?, ?, NULL, 'Knee')", injuries)
+    con.execute(f"COPY i TO '{tmp_path}/inj.parquet' (FORMAT parquet)")
+    con.execute("CREATE TABLE r (week INTEGER, team VARCHAR, gsis_id VARCHAR, full_name VARCHAR, position VARCHAR, status VARCHAR)")
+    con.executemany("INSERT INTO r VALUES (15, 'CHI', ?, ?, 'TE', ?)", roster)
+    con.execute(f"COPY r TO '{tmp_path}/ros.parquet' (FORMAT parquet)")
+    return con, tmp_path / "inj.parquet", tmp_path / "ros.parquet"
+
+
+def test_injury_history_stores_only_changes(tmp_path):
+    from build import append_history
+    rows = lambda con, p: con.execute(f"SELECT seen_at, gsis_id, roster_status, practice_status, report_status FROM '{p}' ORDER BY ALL").fetchall()
+    # Monday: Loveland on the roster, not on a report yet; Kmet on the roster.
+    con, inj, ros = history_files(tmp_path, [], [("lov", "Loveland", "ACT"), ("kmet", "Kmet", "ACT")])
+    assert append_history(con, None, tmp_path / "h1.parquet", 2026, 15, inj, ros, "mon", None) == 2
+    # Monday again: nothing changed, nothing added.
+    assert append_history(con, tmp_path / "h1.parquet", tmp_path / "h2.parquet", 2026, 15, inj, ros, "mon2", None) == 0
+    # Wednesday: Loveland didn't practice; Kmet moved to injured reserve.
+    con, inj, ros = history_files(tmp_path, [("lov", "Loveland", "Did Not Participate In Practice", None)],
+                                  [("lov", "Loveland", "ACT"), ("kmet", "Kmet", "RES")])
+    assert append_history(con, tmp_path / "h2.parquet", tmp_path / "h3.parquet", 2026, 15, inj, ros, "wed", "w") == 2
+    assert rows(con, tmp_path / "h3.parquet") == [
+        ("mon", "kmet", "ACT", None, None), ("mon", "lov", "ACT", None, None),
+        ("wed", "kmet", "RES", None, None), ("wed", "lov", "ACT", "Did Not Participate In Practice", None)]

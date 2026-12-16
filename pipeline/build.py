@@ -12,6 +12,7 @@ board from schedules, rosters, injuries, snap counts and depth charts
     static/data/matchups.json             (the upcoming week's spotting board)
     static/data/manifest.json
     static/data/build_log_{season}.tsv    (one line per build, this season and last)
+    static/data/injury_history_{season}.parquet  (injury and roster changes per build, ditto)
 
 Usage:
     python pipeline/build.py                  # 2022 .. latest available season
@@ -30,7 +31,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import duckdb
 
@@ -391,16 +392,91 @@ def data_health(con: duckdb.DuckDBPyConnection, season: int, games: Path, injuri
     return health
 
 
-def fetch_log(url: str) -> Optional[str]:
-    """A build log from the live site; None if it has none yet. Any other failure raises: the
-    build stops and the live log stays, rather than deploying one with its history lost."""
+def fetch_bytes(url: str) -> Optional[bytes]:
+    """A file from the live site; None if it has none yet. Any other failure raises: the build
+    stops and the live file stays, rather than deploying one with its history lost."""
     try:
         with urlopen_retry(url, timeout=30) as resp:
-            return resp.read().decode()
+            return resp.read()
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None
         raise
+
+
+def fetch_log(url: str) -> Optional[str]:
+    """A build log from the live site; None if it has none yet (see fetch_bytes)."""
+    data = fetch_bytes(url)
+    return data.decode() if data is not None else None
+
+
+def carried(name: str, env: Dict[str, str]) -> Tuple[str, Optional[bytes]]:
+    """Where a carried-over file lives and its last deployed bytes: the live site in Actions,
+    static/data locally. The query string gets past Pages' cache."""
+    repo = env.get("GITHUB_REPOSITORY", "")
+    if repo:
+        owner, site = repo.split("/")
+        url = f"https://{owner}.github.io/{site}/data/{name}"
+        return url, fetch_bytes(f"{url}?run={env.get('GITHUB_RUN_ID', '')}")
+    path = OUT / name
+    return str(path), path.read_bytes() if path.exists() else None
+
+
+# What a build knew about each player for the board's week, stored only when it changes: the
+# injury file has one row per player and week with no date, so midweek practice is otherwise
+# lost by the weekend. Roster status too, for how long an injured-reserve move takes to show.
+HISTORY_KEY = ("team", "roster_status", "practice_status", "report_status", "injury")
+
+
+def append_history(con: duckdb.DuckDBPyConnection, previous: Optional[Path], out: Path, season: int,
+                   week: int, injuries: Path, roster: Path, seen_at: str, as_of: Optional[str]) -> int:
+    """Write previous plus this build's changes to out; returns how many rows were added."""
+    con.execute(f"""CREATE OR REPLACE TEMP TABLE cur AS
+        WITH r AS (SELECT gsis_id, team, full_name, position, status FROM read_parquet('{roster}')
+                   WHERE gsis_id IS NOT NULL
+                     AND week = (SELECT max(week) FROM read_parquet('{roster}') WHERE week <= {week})),
+             i AS (SELECT gsis_id, team, full_name, position, practice_status, report_status,
+                          coalesce(report_primary_injury, practice_primary_injury) AS injury
+                   FROM read_parquet('{injuries}') WHERE week = {week} AND gsis_id IS NOT NULL)
+        SELECT '{seen_at}'::VARCHAR AS seen_at, {f"'{as_of}'" if as_of else "NULL"}::VARCHAR AS injuries_as_of,
+               {season}::INTEGER AS season, {week}::INTEGER AS week, gsis_id,
+               coalesce(i.team, r.team) AS team, coalesce(i.full_name, r.full_name) AS full_name,
+               coalesce(i.position, r.position) AS position, r.status AS roster_status,
+               i.practice_status, i.report_status, i.injury
+        FROM r FULL JOIN i USING (gsis_id)""")
+    same = " AND ".join(f"l.{k} IS NOT DISTINCT FROM c.{k}" for k in HISTORY_KEY)
+    prev = f"read_parquet('{previous}')" if previous else "(SELECT * FROM cur WHERE false)"
+    con.execute(f"""CREATE OR REPLACE TEMP TABLE new AS SELECT c.* FROM cur c WHERE NOT EXISTS (
+        SELECT 1 FROM (SELECT * FROM {prev} WHERE season = {season} AND week = {week}
+                       QUALIFY row_number() OVER (PARTITION BY gsis_id ORDER BY seen_at DESC) = 1) l
+        WHERE l.gsis_id = c.gsis_id AND {same})""")
+    con.execute(f"COPY (SELECT * FROM {prev} UNION ALL BY NAME SELECT * FROM new ORDER BY ALL) TO '{out}' (FORMAT parquet)")
+    return con.execute("SELECT count(*) FROM new").fetchone()[0]
+
+
+def write_history(con: duckdb.DuckDBPyConnection, season: int, health: Dict, built_at: str,
+                  env: Dict[str, str]) -> None:
+    """Carry this season's and last season's injury history over and add this build's changes.
+    Without an injury file or roster, nothing is added: a missing file isn't everyone healthy."""
+    for f in OUT.glob("injury_history_*.parquet"):
+        if f.stem[len("injury_history_"):] not in (str(season), str(season - 1)):
+            f.unlink()
+    injuries = CACHE / "injuries" / f"injuries_{season}.parquet"
+    roster = CACHE / "weekly_rosters" / f"roster_weekly_{season}.parquet"
+    for s in (season - 1, season):
+        name = f"injury_history_{s}.parquet"
+        url, data = carried(name, env)
+        tmp = OUT / f".{name}.previous"
+        if data:
+            tmp.write_bytes(data)
+        if s == season and health.get("week") and injuries.exists() and roster.exists() \
+                and "injuries" not in health.get("missing", []) and "roster" not in health.get("missing", []):
+            added = append_history(con, tmp if data else None, OUT / name, season, health["week"],
+                                   injuries, roster, built_at, health.get("injuries_as_of"))
+            print(f"  injury history: {url}, {added} changes")
+        elif data:
+            (OUT / name).write_bytes(data)
+        tmp.unlink(missing_ok=True)
 
 
 def log_row(health: Dict, built_at: str, env: Dict[str, str]) -> List[str]:
@@ -482,6 +558,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     }
     (OUT / "manifest.json").write_text(json.dumps(manifest, indent=2))
     write_logs(max(seasons), health, built_at, dict(os.environ))
+    write_history(con, max(seasons), health, built_at, dict(os.environ))
 
     problems = check(infos)
     for p in problems:
