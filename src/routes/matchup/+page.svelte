@@ -123,7 +123,13 @@
 			<div class="teams">
 				<img src={away.logo} alt="" width="44" height="44" />
 				<div>
-					<h2>{away.name} <span class="muted">{game.neutral ? 'vs.' : 'at'}</span> {home.name}</h2>
+					<h2>
+						{away.name}
+						{#if game.boards.away.games}<span class="rec">({game.boards.away.record})</span>{/if}
+						<span class="muted">{game.neutral ? 'vs.' : 'at'}</span>
+						{home.name}
+						{#if game.boards.home.games}<span class="rec">({game.boards.home.record})</span>{/if}
+					</h2>
 					<p class="muted">
 						{kickoffText(game)}
 						{#if game.stadium}· {game.stadium}{/if}
@@ -302,6 +308,11 @@
 	.teams h2 {
 		margin: 0;
 		font-size: 1.25rem;
+	}
+	.teams h2 .rec {
+		font-size: 1rem;
+		font-weight: 400;
+		color: var(--muted);
 	}
 	.teams p {
 		margin: 0.2rem 0 0;

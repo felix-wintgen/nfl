@@ -92,7 +92,7 @@ describe('lines', () => {
 			games: 7
 		} as never;
 		expect(teamLine(b, 'Seahawks')).toBe(
-			'The Seahawks (4-3) score 24.0 points a game, 13th in the league. They lean on the run on early downs: 49% passes, 26th of 32.'
+			'The Seahawks score 24.0 points a game, 13th in the league. They lean on the run on early downs: 49% passes, 26th of 32.'
 		);
 	});
 
