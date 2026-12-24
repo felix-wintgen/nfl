@@ -403,9 +403,9 @@ def sidelined(missed_last: bool, team_reported: bool, practice_now: Optional[str
     game and didn't practice. This week's practice decides once his team's report is in the data
     (not listed counts as practicing); until then last week's carries over, so a player stays off
     from one week into the next instead of flickering back for the days before practice.
-    Regulars who missed the last game sat 57% on last week's practice alone, and 97% when still
-    not practicing at the end of this week (46% limited, 6% full; 2022-2025, replay/injury_rates.py). The live board never
-    sees that end-of-week status before the report; on Wednesday's or Thursday's it's unmeasured.
+    The rates behind this (replay/injury_rates.py, see the README) split by last week's and this
+    week's practice. The live board never sees that end-of-week status before the report; on
+    Wednesday's or Thursday's it's unmeasured.
     Early-week precision is traded for stability; the final report decides 24 hours out."""
     if not missed_last:
         return False
@@ -640,8 +640,9 @@ def hurt_last(con: duckdb.DuckDBPyConnection, pbp_file: Optional[Path], roster_f
               season: int, last_week: Dict[str, Optional[int]]) -> Set[Tuple[str, int]]:
     """(id, week): hurt in his team's last game and not back. The play-by-play says "CHI-12-D.Bush was
     injured during the play" and, if he returned, "has returned to the game" (written from 2024 on).
-    Regulars hurt without a return note sat the next game 64% of the time (2024-2025, counting those
-    moved to injured reserve, which the roster can show days late), hurt and returned 10%, not hurt 4%. Known from Monday, days before the first practice report."""
+    The rates behind this (replay/injury_rates.py, see the README) are 2024-2025 regulars; the ones
+    moved to injured reserve count too, which the roster can show days late. Known from Monday,
+    days before the first practice report."""
     weeks = sorted({w for w in last_week.values() if w is not None})
     if not pbp_file or not roster_file or not weeks:
         return set()

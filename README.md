@@ -38,6 +38,10 @@ pipeline/.venv/bin/python pipeline/replay/compare.py pipeline/replay/out/before_
 
 `board_replay.py` replays every week's board (midweek and after the final report) and prints how often the QB was right; its midweek board still sees the week's last practice and final roster; `compare.py` says whether two replays are identical, or which board fields changed. For nflverse's listed QB as it stood at the time, clone [nfldata](https://github.com/nflverse/nfldata) (a few GB), run `qb_listing.py` on it and pass `--listing`. `injury_rates.py` recomputes every injury rate the board quotes, each with what a build knew when. `tells_game_day.py` checks the DC helper's tells on its default view (last season plus this one), with the constants from `src/lib/tells.ts`.
 
+### Injury rates
+
+The sit rates in the tag tooltips come from `pipeline/replay/injury_rates.py`, which prints each one with the day a build would have known it. Rerun it once a season, after the season's data is complete (the offseason): add the season to `SEASONS`, then update the quoted figures in the script, in the tooltips (`src/lib/broadcast.ts`) and in [DESIGN.md](DESIGN.md#game-day). Rerun it too after changing the tag rules in `pipeline/matchup.py`. Midweek practice isn't measured yet: it needs a full season of archived builds (`injury_history_{season}.parquet`), probably after the 2027 season.
+
 ## Game day
 
 `/matchup` is a spotting board for the coming week. Per game: the line, implied score and win chance, and records; for each offense, the starting QB, four targets, the backfield and role labels; below them, who's out for each team. `pipeline/matchup.py` builds `matchups.json`, `src/lib/broadcast.ts` words it. There's no board before the season opener. The rules and the measurements behind them: [DESIGN.md](DESIGN.md#game-day).
