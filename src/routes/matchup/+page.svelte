@@ -40,6 +40,11 @@
 	const teamOf = (abbr: string): Team =>
 		meta?.teams.find((t) => t.abbr === abbr) ??
 		({ abbr, name: abbr, nick: abbr, color: '#888', color2: '#888', logo: '' } as Team);
+	// Near-black team colours (Steelers, Raiders) would vanish on a dark card: the second colour then.
+	const barColor = (t: Team) => {
+		const n = parseInt(t.color.slice(1), 16);
+		return (n >> 16) + ((n >> 8) & 255) + (n & 255) < 90 ? t.color2 : t.color;
+	};
 	// The tags on this game's boards, for the legend.
 	const legend = $derived.by(() => {
 		if (!game) return [];
@@ -120,15 +125,20 @@
 		{@const home = teamOf(game.home)}
 		{@const played = Math.min(game.boards.away.games, game.boards.home.games)}
 		<header class="game card">
+			<div class="bars" aria-hidden="true">
+				<span style:background={barColor(away)}></span>
+				<span style:background={barColor(home)}></span>
+			</div>
 			<div class="teams">
-				<img src={away.logo} alt="" width="44" height="44" />
-				<div>
+				<div class="side">
+					<img src={away.logo} alt="" width="40" height="40" />
+					{#if game.boards.away.games}<span class="rec">{game.boards.away.record}</span>{/if}
+				</div>
+				<div class="mid">
 					<h2>
 						{away.name}
-						{#if game.boards.away.games}<span class="rec">({game.boards.away.record})</span>{/if}
 						<span class="muted">{game.neutral ? 'vs.' : 'at'}</span>
 						{home.name}
-						{#if game.boards.home.games}<span class="rec">({game.boards.home.record})</span>{/if}
 					</h2>
 					<p class="muted">
 						{kickoffText(game)}
@@ -137,7 +147,10 @@
 						{#if game.div_game}· Division game{/if}
 					</p>
 				</div>
-				<img src={home.logo} alt="" width="44" height="44" />
+				<div class="side">
+					<img src={home.logo} alt="" width="40" height="40" />
+					{#if game.boards.home.games}<span class="rec">{game.boards.home.record}</span>{/if}
+				</div>
 			</div>
 
 			{#if finished(game)}
@@ -299,22 +312,52 @@
 	.game {
 		margin-bottom: 1rem;
 	}
+	.game {
+		overflow: hidden;
+	}
+	.bars {
+		display: flex;
+		height: 5px;
+		margin: -1rem -1.25rem 1rem;
+	}
+	.bars span {
+		flex: 1;
+	}
 	.teams {
 		display: grid;
-		grid-template-columns: auto 1fr auto;
+		grid-template-columns: 60px 1fr 60px;
 		gap: 0.75rem;
-		align-items: center;
+		align-items: start;
 	}
-	.teams h2 {
+	.side {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	.rec {
+		font-size: 0.75rem;
+		white-space: nowrap;
+		color: var(--muted-strong);
+		background: var(--bg);
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		padding: 0.05rem 0.45rem;
+	}
+	.mid {
+		text-align: center;
+		padding-top: 0.2rem;
+	}
+	.mid h2 {
 		margin: 0;
 		font-size: 1.25rem;
 	}
-	.teams h2 .rec {
-		font-size: 1rem;
-		font-weight: 400;
-		color: var(--muted);
+	@media (max-width: 480px) {
+		.mid h2 {
+			font-size: 1.15rem;
+		}
 	}
-	.teams p {
+	.mid p {
 		margin: 0.2rem 0 0;
 		font-size: 0.85rem;
 	}
