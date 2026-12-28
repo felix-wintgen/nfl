@@ -185,6 +185,17 @@ const QB: Record<string, Line<QbStats>[]> = {
 	]
 };
 
+// A checkdown: a tight end or a back (see BACK_RULES in pipeline/matchup.py).
+const SECURITY_BLANKET: ((pl: {
+	last: string;
+	stats: Pick<TargetStats, 'adot' | 'third_share'>;
+}) => string)[] = [
+	(t) => `The security blanket: ${p(t.stats.third_share)} of third-down targets.`,
+	(t) => `On third down, the QB looks for ${t.last}.`,
+	(t) =>
+		`Reliable, short and steady: ${n1(t.stats.adot)} yards per target, ${p(t.stats.third_share)} of third-down looks.`
+];
+
 const TARGET: Record<string, Line<TargetStats>[]> = {
 	go_to: [
 		(t) => `His go-to guy: ${p(t.stats.share)} of the targets${airYards(t)}.`,
@@ -203,12 +214,7 @@ const TARGET: Record<string, Line<TargetStats>[]> = {
 		(t) => `Their red-zone weapon: ${t.stats.rz_targets} targets inside the 20.`,
 		(t) => `When they get close, it's ${t.last}: ${p(t.stats.rz_share)} of the red-zone looks.`
 	],
-	security_blanket: [
-		(t) => `The security blanket: ${p(t.stats.third_share)} of third-down targets.`,
-		(t) => `On third down, the QB looks for ${t.last}.`,
-		(t) =>
-			`Reliable, short and steady: ${n1(t.stats.adot)} yards per target, ${p(t.stats.third_share)} of third-down looks.`
-	],
+	security_blanket: SECURITY_BLANKET,
 	on_the_rise: [
 		(t) =>
 			`On the rise: ${p(t.stats.last3_share)} of the targets the last three games, up from ${p(t.stats.early_share)}.`,
@@ -249,7 +255,8 @@ const BACK: Record<string, Line<BackStats>[]> = {
 		(b) => `At the goal line it's ${b.last}: ${b.stats.inside5} carries inside the 5.`,
 		(b) =>
 			`Their hammer near the end zone: ${b.stats.inside5} carries inside the 5, ${b.stats.rush_td} TD.`
-	]
+	],
+	security_blanket: SECURITY_BLANKET
 };
 
 /**

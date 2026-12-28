@@ -54,17 +54,15 @@ export interface TargetStats {
 	early_share: number;
 }
 
-export interface BackStats {
+/** A back's carries, plus his receiving work (the same fields as a target's). */
+export interface BackStats extends TargetStats {
 	carries: number;
 	rush_yards: number;
 	rush_td: number;
 	rb_share: number;
 	inside5: number;
 	inside5_share: number;
-	targets: number;
-	rec_yards: number;
 	rb_third_share: number;
-	games: number;
 }
 
 export interface Player<S> extends Person {
