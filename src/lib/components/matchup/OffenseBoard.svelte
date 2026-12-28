@@ -124,9 +124,8 @@
 				</div>
 				{#if lines.backs[i]}<p class="line">{lines.backs[i]}</p>{/if}
 				<p class="facts">
-					{b.stats.carries} car · {b.stats.rush_yards} yds · {b.stats.rush_td} TD · {b.stats
-						.targets}
-					targets
+					{b.stats.carries} car · {b.stats.rush_yards} yds · {b.stats.rush_td} rush TD · {b.stats
+						.targets} targets · {b.stats.rec} rec · {b.stats.rec_td} rec TD
 				</p>
 			</div>
 		</div>

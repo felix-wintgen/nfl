@@ -56,14 +56,18 @@ def test_too_few_targets_earn_nothing():
     assert apply_rules(TARGET_RULES, target(targets=10, share=0.5), []) == []
 
 
-def test_security_blanket_is_for_tight_ends_and_backs():
+def test_security_blanket_is_for_tight_ends_in_targets_and_backs_in_the_backfield():
     s = dict(share=0.18, adot=5.0, third_share=0.25)
     assert "security_blanket" in apply_rules(TARGET_RULES, target(pos="TE", **s), [])
     assert "security_blanket" not in apply_rules(TARGET_RULES, target(pos="WR", **s), [])
+    assert "security_blanket" not in apply_rules(TARGET_RULES, target(pos="RB", **s), [])  # a back's line
+    back = dict(carries=0, rb_share=0.0, inside5=0, inside5_share=0.0, targets=40, rb_third_share=0.0, **s)
+    assert apply_rules(BACK_RULES, back, []) == ["security_blanket"]
 
 
 def test_backfield_and_qb_rules():
-    back = dict(carries=90, rb_share=0.8, inside5=2, inside5_share=0.3, targets=5, rb_third_share=0.2)
+    back = dict(carries=90, rb_share=0.8, inside5=2, inside5_share=0.3, targets=5, rb_third_share=0.2,
+                share=0.0, adot=0.0, third_share=0.0)
     assert apply_rules(BACK_RULES, back, []) == ["workhorse"]
     qb = dict(attempts=200, dropbacks=230, adot=9.5, run_rate=0.03, rush_ypg=5, sack_rate=0.05, int_rate=0.01)
     assert apply_rules(QB_RULES, qb, []) == ["gunslinger", "careful"]
@@ -132,6 +136,15 @@ def test_no_rise_from_coming_back_from_injury():
     # A healthy scratch is different: he wasn't in the plan, now he is.
     scratch = Availability(active, hurt=set())
     assert on_the_rise(player_stats(u, {}, scratch)[(w, "LA")]["targets"]["p"])
+
+
+def test_a_receiving_back_keeps_his_receiving_line_without_carries():
+    # Targeted twice, never ran: still a back, with his targets on his backfield line.
+    u, w = usage_for({1: {"p": 5}, 2: {"p": 5}})
+    back = player_stats(u, {"p": "RB"})[(w, "LA")]["backs"]["p"]
+    assert back["carries"] == 0
+    assert back["targets"] == 10
+    assert back["rec_td"] == 0
 
 
 SUN, MON = date(2026, 12, 13), date(2026, 12, 14)

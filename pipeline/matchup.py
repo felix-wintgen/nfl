@@ -33,7 +33,12 @@ class Availability(NamedTuple):
     active: Set[Tuple[str, str, int]]  # (id, team, week) on the active roster
     hurt: Set[Tuple[str, int]]         # (id, week) on the injury report or injured reserve
 
+# The checkdown bar, for a tight end (in the Targets) or a back (in the Backfield).
+SECURITY_ENTER = lambda s: s["share"] >= 0.15 and s["adot"] <= 7 and s["third_share"] >= 0.18
+SECURITY_STAY = lambda s: s["share"] >= 0.12 and s["adot"] <= 8
+
 # (label, enter, stay). Earlier labels win when a player qualifies for several.
+# Targets are receivers and tight ends only: a back's receiving work is on his backfield line.
 TARGET_RULES: List[Rule] = [
     ("go_to",
      lambda s: s["targets"] >= 15 and s["share"] >= 0.25,
@@ -45,8 +50,8 @@ TARGET_RULES: List[Rule] = [
      lambda s: s["rz_targets"] >= 5 and s["rz_share"] >= 0.30,
      lambda s: s["rz_targets"] >= 4 and s["rz_share"] >= 0.25),
     ("security_blanket",
-     lambda s: s["pos"] in ("TE", "RB") and s["share"] >= 0.15 and s["adot"] <= 7 and s["third_share"] >= 0.18,
-     lambda s: s["pos"] in ("TE", "RB") and s["share"] >= 0.12 and s["adot"] <= 8),
+     lambda s: s["pos"] == "TE" and SECURITY_ENTER(s),
+     lambda s: s["pos"] == "TE" and SECURITY_STAY(s)),
 ]
 
 BACK_RULES: List[Rule] = [
@@ -59,6 +64,7 @@ BACK_RULES: List[Rule] = [
     ("goal_line",
      lambda s: s["inside5"] >= 5 and s["inside5_share"] >= 0.6,
      lambda s: s["inside5"] >= 4 and s["inside5_share"] >= 0.5),
+    ("security_blanket", SECURITY_ENTER, SECURITY_STAY),
 ]
 
 QB_RULES: List[Rule] = [
@@ -313,22 +319,35 @@ def player_stats(u: Dict[str, List[Dict]], positions: Dict[str, str],
                 "early_share": share(r["targets"] - r["t3"], team, early, "targets") if early else last3_share,
             }
 
-    for (w, team), rows in _by(u["rush"], "w", "team").items():
+    # A back's line: carries, plus his receiving work (the target stats, zero when he wasn't targeted).
+    no_targets = {"targets": 0, "share": 0.0, "ay_share": 0.0, "adot": 0.0, "rz_targets": 0,
+                  "rz_share": 0.0, "third_share": 0.0, "third_targets": 0, "rec": 0, "rec_yards": 0,
+                  "rec_td": 0, "active_games": 0, "last3_share": 0.0, "early_share": 0.0}
+
+    def back(w: int, team: str, pid: str, r: Optional[Dict]) -> Dict:
         weeks = [wk for wk in team_weeks[team] if wk < w]
+        on = [wk for wk in weeks if active(pid, team, wk)]
+        t = out[(w, team)]["targets"].get(pid, {})
+        r = r or {"carries": 0, "rush_yards": 0, "rush_td": 0, "inside5": 0}
+        return {
+            "carries": r["carries"], "rush_yards": r["rush_yards"], "rush_td": r["rush_td"],
+            "rb_share": share(r["carries"], team, on, "rb_carries"),
+            "inside5": r["inside5"], "inside5_share": share(r["inside5"], team, on, "rb_inside5"),
+            **{k: t.get(k, zero) for k, zero in no_targets.items()},
+            "rb_third_share": share(t.get("third_targets", 0), team, on, "rb_third"),
+            "games": games.get((w, team), 0),
+        }
+
+    for (w, team), rows in _by(u["rush"], "w", "team").items():
         d = out.setdefault((w, team), {"targets": {}, "backs": {}, "qbs": {}})
         for r in rows:
-            if positions.get(r["id"]) not in ("RB", "FB"):
-                continue
-            on = [wk for wk in weeks if active(r["id"], team, wk)]
-            t = d["targets"].get(r["id"], {})
-            d["backs"][r["id"]] = {
-                "carries": r["carries"], "rush_yards": r["rush_yards"], "rush_td": r["rush_td"],
-                "rb_share": share(r["carries"], team, on, "rb_carries"),
-                "inside5": r["inside5"], "inside5_share": share(r["inside5"], team, on, "rb_inside5"),
-                "targets": t.get("targets", 0), "rec_yards": t.get("rec_yards", 0),
-                "rb_third_share": share(t.get("third_targets", 0), team, on, "rb_third"),
-                "games": games.get((w, team), 0),
-            }
+            if positions.get(r["id"]) in ("RB", "FB"):
+                d["backs"][r["id"]] = back(w, team, r["id"], r)
+    # A back who was targeted but hasn't carried yet still gets a line.
+    for (w, team), d in out.items():
+        for pid in d["targets"]:
+            if positions.get(pid) in ("RB", "FB") and pid not in d["backs"]:
+                d["backs"][pid] = back(w, team, pid, None)
 
     rush_by = {(r["w"], r["team"], r["id"]): r for r in u["rush"]}
     for r in u["qb"]:
@@ -938,7 +957,7 @@ def build(con: duckdb.DuckDBPyConnection, out_dir: Path, season: int,
         targets = []
         for pid in sorted(s["targets"], key=lambda p: (*by_share(s["targets"][p]), p)):
             st = s["targets"][pid]
-            if off_board(pid, team) or positions.get(pid) not in ("WR", "TE", "RB", "FB"):
+            if off_board(pid, team) or positions.get(pid) not in ("WR", "TE"):
                 continue
             now, new = labels(team, "targets", pid)
             extra = ["on_the_rise"] if on_the_rise(st) and "go_to" not in now else []
